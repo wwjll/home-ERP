@@ -135,7 +135,7 @@ Goal: most of the flexibility of spreadsheets without giving up a structured cor
 |---|---|---|---|
 | CF-01 | Custom fields can be added to products, receipts, stock lines, outbound orders, tasks and requests. Types: text, number, date, single/multi select, checkbox, money (amount + currency), link. | Must | Agreed |
 | CF-02 | Admins create fields for all warehouses or one warehouse, with a visibility: admin only, visible to partners, editable by partners. A Chinese and an English name are both required; the UI shows only the name for the current language and never mixes languages in column headers. | Must | Agreed |
-| CF-03 | Partners create fields that apply only to their own warehouse's records. Built behind the `partnerColumns` flag (`apps/api/src/order-fields.ts`, `apps/web/public/views.js`) and paused until the owner reviews the admin version. | Must | Agreed |
+| CF-03 | Partners create fields that apply only to their own warehouse's records. Built behind the `partnerColumns` flag (`apps/api/src/order-fields.ts`, `apps/web/public/views/shared.js`) and paused until the owner reviews the admin version. | Must | Agreed |
 | CF-04 | Admins can apply a partner's field to all warehouses (making it global). | Must | Stated |
 | CF-05 | Admins can lock any field: partners can then not delete or rename it, but may leave its value empty. | Must | Stated |
 | CF-06 | Creating, changing, deleting, globalizing or locking a field definition creates notifications (MSG-02). Value changes go to the audit log only. | Must | Stated |

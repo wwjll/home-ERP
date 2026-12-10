@@ -8,7 +8,7 @@ import { auditChange, isAdmin } from './database.ts';
 import type { Actor, Database, Write } from './database.ts';
 import { fail } from './errors.ts';
 import type { FileStore } from './file-store.ts';
-import { getRecord, isFinal, requireAdmin } from './operations.ts';
+import { getRecord, isFinal, requireAdmin } from './operations/shared.ts';
 import { can } from './permissions.ts';
 import { files, settings } from './schema.ts';
 import { body, idInput, recordKind } from './validation.ts';

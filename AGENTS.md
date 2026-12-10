@@ -34,6 +34,19 @@ Status: **local application baseline**. The API and browser app are npm workspac
 - Feature specs: `docs/03-specs/NNN-feature-name/` (TBD)
 - Test data (JSON, loaded by `npm run seed`): `docs/03-data/`
 
+## Code layout
+
+- API routes: `apps/api/src/operations.ts` mounts one route file per domain
+  from `apps/api/src/operations/` (`people`, `warehouses`, `products`,
+  `stock`, `records`, `settlements`, `audit`). Helpers used by several
+  domains, such as record access, import dates and stock line splitting, live
+  in `operations/shared.ts`.
+- Browser pages: `apps/web/public/views.js` collects one file per page from
+  `apps/web/public/views/`. Formatting, form and table helpers live in
+  `views/shared.js`, and the app frame and sign-in screen in `views/shell.js`.
+- Read only the files for the domain or page being changed. Use `git diff` to
+  review changes.
+
 ## Rules for agents
 
 - All project documentation is written in English.

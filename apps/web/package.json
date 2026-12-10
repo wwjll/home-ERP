@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "node --check public/app.js && node --check public/client.js && node --check public/views.js && node --check public/icons.js && node --check public/preferences.js && node --check public/boot.js"
+    "check": "for file in public/*.js public/views/*.js; do node --check \"$file\" || exit 1; done"
   },
   "dependencies": {
     "tabulator-tables": "6.7.1"

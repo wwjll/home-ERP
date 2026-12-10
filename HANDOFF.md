@@ -5,7 +5,9 @@ Local setup notes and remaining questions.
 ## Environment
 
 - Repo: `/home/wwjll/home-ERP` in WSL `Ubuntu-26.04`; from Windows:
-  `\\wsl.localhost\Ubuntu-26.04\home\wwjll\home-ERP`. Not a git repo.
+  `\\wsl.localhost\Ubuntu-26.04\home\wwjll\home-ERP`. Git repo on branch
+  `main` with no remote. No global git identity is set, so commit with
+  `git -c user.name=... -c user.email=... commit`.
 - Edit with `apply_patch` on the UNC path (one `*** Update File` block per
   file, hunks in file order).
 - Short commands: `wsl -d Ubuntu-26.04 -- bash -lc "cd ~/home-ERP && ..."`.

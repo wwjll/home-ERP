@@ -32,7 +32,7 @@
 
 - [ ] **Partner custom columns (CF-03)**: after the owner approves the admin
   column lock, set `partnerColumns = true` in `apps/api/src/order-fields.ts`
-  and `apps/web/public/views.js` and test with a partner account.
+  and `apps/web/public/views/shared.js` and test with a partner account.
 - [ ] **Super admin phases 2–4** (`02-design/super-admin.md`): record
   overrides, stock corrections, settlement edits (phase 5, acting as a
   partner, is done). Owner still to decide: void only, or also hard delete

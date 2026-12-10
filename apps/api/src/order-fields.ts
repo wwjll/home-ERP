@@ -6,7 +6,7 @@ import type { ApiEnv } from './auth.ts';
 import { auditChange, isAdmin } from './database.ts';
 import type { Database, Write } from './database.ts';
 import { fail } from './errors.ts';
-import { getRecord } from './operations.ts';
+import { getRecord } from './operations/shared.ts';
 import { orderFields, orderFieldValues, records, warehouses } from './schema.ts';
 import { body, idInput, required } from './validation.ts';
 
