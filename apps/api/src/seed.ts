@@ -31,7 +31,7 @@ type Records = {
 };
 
 process.umask(0o077);
-const source = new URL('../../../docs/03-data/', import.meta.url);
+const source = new URL('../../../docs/03-data/json/', import.meta.url);
 const load = <Value>(name: string): Value => JSON.parse(readFileSync(new URL(name, source), 'utf8'));
 const cents = (amount: number) => Math.round(amount * 100);
 const directory = dataDirectory();

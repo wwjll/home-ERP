@@ -32,7 +32,8 @@ Status: **local application baseline**. The API and browser app are npm workspac
   - Screens, navigations and record lifecycles are defined in
     `prototypes/ui-v01/js/machines.js`; it is the source of the interaction documentation.
 - Feature specs: `docs/03-specs/NNN-feature-name/` (TBD)
-- Test data (JSON, loaded by `npm run seed`): `docs/03-data/`
+- Test data (JSON, loaded by `npm run seed`): `docs/03-data/json/`.
+  `docs/03-data/sql/` is reserved for SQL versions of the data.
 
 ## Code layout
 

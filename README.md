@@ -49,11 +49,11 @@ counts, fuller custom-field coverage, messaging, offline sync and MCP.
 - `npm run check` checks the TypeScript API and browser scripts.
 - `npm run db:generate` generates migrations from the Drizzle schema.
 - `npm start` runs the server without watch mode.
-- `npm run seed` loads the test data in `docs/03-data` through the API. It
+- `npm run seed` loads the test data in `docs/03-data/json` through the API. It
   refuses to run when the data directory already has accounts; add
   `-- --reset` to delete that directory's database first. Use a separate
   directory to keep real data, for example
   `DATA_DIR=.data-test PORT=3100 npm run dev` after
   `DATA_DIR=.data-test npm run seed`. Test sign-ins are listed in
-  `docs/03-data/README.md`; they are short, so the test environment needs
+  `docs/03-data/json/README.md`; they are short, so the test environment needs
   `RELAXED_PASSWORDS=1` (see `.env.example`).
