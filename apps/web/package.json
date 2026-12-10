@@ -1,0 +1,11 @@
+{
+  "name": "@home-erp/web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node --check public/app.js && node --check public/client.js && node --check public/views.js && node --check public/icons.js && node --check public/preferences.js && node --check public/boot.js"
+  },
+  "dependencies": {
+    "tabulator-tables": "6.7.1"
+  }
+}

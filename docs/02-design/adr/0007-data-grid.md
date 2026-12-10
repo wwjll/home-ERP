@@ -1,0 +1,38 @@
+# ADR-0007: Data Grid for the Database Viewer
+
+- Status: **Accepted**
+- Date: 2026-12-09
+
+## Context
+
+The database viewer (SUP-07) shows any application table. Tables have many
+columns, and some columns hold long JSON values. The app's HTML tables cannot
+resize columns or rows, and long values make rows very tall. The web app had
+no front-end packages before this decision.
+
+## Decision
+
+Use Tabulator 6 (MIT licence) for the database viewer. `tabulator-tables` is
+an exact-version dependency of `apps/web`. The API serves the package's
+`dist` folder at `/vendor/tabulator/`. `index.html` loads the Tabulator
+stylesheet before `app.css`, and the database page imports the ES module when
+it opens. The grid uses the app's CSS variables, so it follows the light and
+dark themes. Tabulator sets element styles through the CSSOM, which the
+current Content Security Policy (`default-src 'self'`) allows.
+
+Alternatives considered:
+
+- AG Grid Community: larger download, and rows cannot be resized by dragging.
+- Grid.js: resizable columns only.
+- Custom resize handles on the HTML table: more code to maintain for the
+  same result.
+
+## Consequences
+
+- Column widths are saved per table in the browser's local storage.
+- A static hosting build (ADR-0001) must copy
+  `dist/js/tabulator_esm.min.mjs` and `dist/css/tabulator.min.css` to
+  `/vendor/tabulator/`.
+- Other screens use the app's HTML tables.
+- In-place edits (SUP-08) use Tabulator's cell editors, which call the same
+  validated and audited API as the business screens.

@@ -1,0 +1,64 @@
+{
+  "orderFields": [
+    { "name": "Inbound number", "nameZh": "入库单号", "visibility": "edit" }
+  ],
+  "orders": [
+    {
+      "warehouse": "mike.w", "by": "mike.w", "title": "批次 A（2026/11/26 送仓）",
+      "destination": "", "tracking": "", "import": true, "date": "2026-11-26", "notes": "已送仓完成",
+      "items": [{ "code": "F5A+", "quantity": 140 }],
+      "boxes": [
+        { "items": [{ "code": "F5A+", "quantity": 20 }], "sizeCm": "45×40×31", "weightKg": 4, "label": "箱唛100_100-F5A_20.pdf" },
+        { "items": [{ "code": "F5A+", "quantity": 24 }], "sizeCm": "46×40×31", "weightKg": 5, "label": "箱唛100_100-F5A_24.pdf" },
+        { "items": [{ "code": "F5A+", "quantity": 38 }], "sizeCm": "56×46×31", "weightKg": 7, "label": "箱唛100_100-F5A_38.pdf" },
+        { "items": [{ "code": "F5A+", "quantity": 58 }], "sizeCm": "67×45×45", "weightKg": 13, "label": "箱唛100_100-F5A_58.pdf" }
+      ],
+      "fields": { "Inbound number": "IB015261116RS" },
+      "steps": [{ "by": "mike.w", "action": "submit" }, { "by": "admin", "action": "complete" }]
+    },
+    {
+      "warehouse": "mike.w", "by": "mike.w", "title": "批次 B（2026/11/26 送仓）",
+      "destination": "", "tracking": "", "import": true, "date": "2026-11-26", "notes": "已送仓完成",
+      "items": [{ "code": "P2", "quantity": 284 }],
+      "boxes": [
+        { "items": [{ "code": "P2", "quantity": 27 }], "sizeCm": "46×36×26", "weightKg": 5, "label": "箱唛100_100-P2_27.pdf" },
+        { "items": [{ "code": "P2", "quantity": 37 }], "sizeCm": "46×41×31", "weightKg": 7, "label": "箱唛100_100-P2_37.pdf" },
+        { "items": [{ "code": "P2", "quantity": 46 }], "sizeCm": "57×45×31", "weightKg": 10, "label": "箱唛100_100-P2_46.pdf" },
+        { "items": [{ "code": "P2", "quantity": 48 }], "sizeCm": "56×46×31", "weightKg": 10, "label": "箱唛100_100-P2_48.pdf" },
+        { "items": [{ "code": "P2", "quantity": 54 }], "sizeCm": "60×40×41", "weightKg": 10.5, "label": "箱唛100_100-P2_54.pdf" },
+        { "items": [{ "code": "P2", "quantity": 72 }], "sizeCm": "54×40×55", "weightKg": 14, "label": "箱唛100_100-P2_72.pdf" }
+      ],
+      "fields": { "Inbound number": "IB015261116RT" },
+      "steps": [{ "by": "mike.w", "action": "submit" }, { "by": "admin", "action": "complete" }]
+    },
+    {
+      "warehouse": "mike.w", "by": "mike.w", "title": "计划送仓",
+      "destination": "", "tracking": "", "notes": "Notion 出入库 / 计划送仓（2026-12-02、2026-12-07 录入）。未送仓，入库单号、送仓批次、标签待补。",
+      "items": [{ "code": "F5", "quantity": 165 }, { "code": "F5A+", "quantity": 31 }, { "code": "FX", "quantity": 86 }, { "code": "N5+", "quantity": 144 }, { "code": "P2", "quantity": 263 }],
+      "boxes": [
+        { "items": [{ "code": "F5", "quantity": 38 }], "sizeCm": "55×45×31", "weightKg": 7 },
+        { "items": [{ "code": "F5", "quantity": 38 }], "sizeCm": "55×46×31", "weightKg": 7 },
+        { "items": [{ "code": "F5", "quantity": 31 }], "sizeCm": "56×46×31", "weightKg": 5.3 },
+        { "items": [{ "code": "F5", "quantity": 30 }], "sizeCm": "41×41×42", "weightKg": 5 },
+        { "items": [{ "code": "F5", "quantity": 28 }], "sizeCm": "55×47×44", "weightKg": 7.5 },
+        { "items": [{ "code": "F5A+", "quantity": 31 }], "sizeCm": "56×46×31", "weightKg": 7 },
+        { "items": [{ "code": "FX", "quantity": 30 }], "sizeCm": "45×40×31", "weightKg": 4 },
+        { "items": [{ "code": "FX", "quantity": 28 }], "sizeCm": "45×40×31", "weightKg": 4 },
+        { "items": [{ "code": "FX", "quantity": 28 }], "sizeCm": "45×40×31", "weightKg": 4 },
+        { "items": [{ "code": "N5+", "quantity": 80 }], "sizeCm": "53×47×39", "weightKg": 10.6 },
+        { "items": [{ "code": "N5+", "quantity": 40 }], "sizeCm": "57×40×41", "weightKg": 3.3 },
+        { "items": [{ "code": "N5+", "quantity": 24 }], "sizeCm": "38×25×32", "weightKg": 3.7 },
+        { "items": [{ "code": "P2", "quantity": 66 }], "sizeCm": "54×46×44", "weightKg": 15 },
+        { "items": [{ "code": "P2", "quantity": 65 }], "sizeCm": "54×46×45", "weightKg": 12.6 },
+        { "items": [{ "code": "P2", "quantity": 51 }], "sizeCm": "56×46×31", "weightKg": 10 },
+        { "items": [{ "code": "P2", "quantity": 32 }], "sizeCm": "42×31×45", "weightKg": 7 },
+        { "items": [{ "code": "P2", "quantity": 26 }], "sizeCm": "47×26×45", "weightKg": 5 },
+        { "items": [{ "code": "P2", "quantity": 23 }], "sizeCm": "46×36×26", "weightKg": 4.8 }
+      ],
+      "fields": {},
+      "steps": [{ "by": "mike.w", "action": "submit" }]
+    }
+  ],
+  "tasks": [],
+  "requests": []
+}
