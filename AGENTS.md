@@ -17,7 +17,6 @@ Status: **local application baseline**. The API and browser app are npm workspac
 
 ## Source of truth
 
-- Vision: `docs/00-vision.md`
 - Requirements: `docs/01-requirements/prd.md`
 - Glossary: `docs/01-requirements/glossary.md` (use these terms in code and docs)
 - Open questions: `docs/01-requirements/open-questions.md`
