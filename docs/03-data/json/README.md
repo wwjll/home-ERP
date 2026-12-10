@@ -13,7 +13,7 @@ see Loading.
 | File | Contents |
 |---|---|
 | `accounts.json` | Owner `admin` (super admin), admin `zp`, partner `mike.w` with 3 home warehouse addresses (`addresses`). All addresses are in Canada. |
-| `products.json` | 17 product codes, all category `Machine` (呼吸机), each with `modified_time`: when the product was created. |
+| `products.json` | 17 product codes: 7 in category `Machine` (呼吸机: RS02, Y101W, Y105W, Y203W, YK006S, ZY1JW, ZY1SW) and 10 in `Mask`, each with `modified_time`: when the product was created. |
 | `inventory.json` | 19 receipts and 19 processing entries, including five pairs inferred from the planned boxes for the test data. |
 | `records.json` | Order column `Inbound number`, completed shipments A and B, and the submitted order `计划送仓` awaiting shipment. |
 
@@ -37,7 +37,7 @@ shipments that have not been sent yet.
 
 | Notion | App | Status |
 |---|---|---|
-| 型号 | Product code | Matches. All codes have category `Machine` (呼吸机). `modified_time` is the creation time (field change 6). |
+| 型号 | Product code | Matches. RS02, Y101W, Y105W, Y203W, YK006S, ZY1JW and ZY1SW have category `Machine` (呼吸机), the rest `Mask`. `modified_time` is the creation time (field change 6). |
 | 翻新记录 · 数量 | Receipt, then processing to `Available` with steps inspect, package, label | Matches. |
 | 翻新记录 · 坏 | `Disposed` in processing | Matches (field change 3). |
 | 已送仓 · one row per box (quantity, 尺寸, 重量) | Outbound order with one **Box** per row | Matches (field change 2). Box count is the number of boxes, not a separate column. |
@@ -107,7 +107,7 @@ destinations are 7200 Hopcott Rd, Dock 4, Delta, BC V4G 1B6 and
 1865 Meyerside Dr, Mississauga, ON L5T 1G6.
 
 Resolved on 2026-12-08: products have no name and category is optional; all
-codes use `Machine` (呼吸机; changed from `Mask` on 2026-12-10). All home warehouses are in Canada. Admins never own a home
+codes use `Mask`. On 2026-12-10 the 7 machine codes changed to `Machine` (呼吸机). All home warehouses are in Canada. Admins never own a home
 warehouse, so the old multiple-roles change (owner as partner) and
 self-approval (PTN-04) are withdrawn. Warehouse addresses are structured
 (PTN-05). Accounts do not record commercial warehouses: an outbound order's
