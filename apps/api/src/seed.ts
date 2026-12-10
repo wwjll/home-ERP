@@ -40,7 +40,7 @@ if (process.argv.includes('--reset')) {
 }
 
 const accounts = load<Accounts>('accounts.json');
-const catalog = load<{ code: string; category?: string; modified_time?: number }[]>('products.json');
+const catalog = load<{ code: string; category?: string; categoryZh?: string; modified_time?: number }[]>('products.json');
 const inventory = load<Inventory>('inventory.json');
 const records = load<Records>('records.json');
 const homesOf = (partner: Partner): Home[] => partner.warehouses ?? (partner.addresses ?? []).map(({ street, unit, ...rest }) => ({ street1: street, street2: unit, ...rest }));
