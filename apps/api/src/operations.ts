@@ -6,6 +6,7 @@ import { createPeopleRoutes } from './operations/people.ts';
 import { createProductRoutes } from './operations/products.ts';
 import { createRecordRoutes } from './operations/records.ts';
 import { createSettlementRoutes } from './operations/settlements.ts';
+import { createShippingPlanRoutes } from './operations/shipping-plans.ts';
 import { createStockRoutes } from './operations/stock.ts';
 import { createWarehouseRoutes } from './operations/warehouses.ts';
 
@@ -16,6 +17,7 @@ export function createOperations(db: Database, write: Write) {
   app.route('/', createProductRoutes(db, write));
   app.route('/', createStockRoutes(db, write));
   app.route('/', createRecordRoutes(db, write));
+  app.route('/shipping-plans', createShippingPlanRoutes(db, write));
   app.route('/', createSettlementRoutes(db));
   app.route('/', createAuditRoutes(db));
   return app;

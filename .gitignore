@@ -1,4 +1,5 @@
 node_modules/
+.file/
 .data/
 .data-*/
 .env
@@ -7,3 +8,5 @@ node_modules/
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
+.obsidian/
+docs/03-data/real/

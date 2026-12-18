@@ -4,12 +4,14 @@
 - Date: 2026-11-28
 - Updated: 2026-11-29 (client-side rendering; Next.js added to options
   considered)
+- Updated: 2026-12-17 (hosting is self-hosted Node + SQLite, ADR-0001; the
+  portability rules stay, the Workers CPU rationale is dropped)
 
 ## Context
 
-- ADR-0001 requires code that runs on both Cloudflare Workers + D1 (option A)
-  and Node + SQLite on a VPS (option B) without rewriting business logic.
-- Workers free plan: 10 ms CPU per request, so the runtime stack must be light.
+- ADR-0001 runs Node + SQLite on a self-hosted machine and keeps Cloudflare
+  Workers + D1 as a later option, so business logic must not depend on either
+  platform.
 - D1 has no interactive transactions. `batch()` runs a list of prepared
   statements as one SQL transaction: if one statement fails, the whole batch
   is rolled back.
@@ -25,25 +27,27 @@
   `@hono/node-server`. One app serves the REST API for the PWA (`/api/*`) and
   the MCP endpoint (`/mcp`).
 - **Rendering**: the PWA is rendered on the client and served as static
-  assets. The Worker serves the API (`/api/*`) and MCP (`/mcp`). File downloads are streamed (ADR-0005). Server-side rendering is out of scope.
+  assets. The server serves the API (`/api/*`) and later MCP (`/mcp`). File
+  downloads are streamed (ADR-0005). Server-side rendering is out of scope.
 - **Database access**: Drizzle ORM with the SQLite dialect.
-  - Option A: `drizzle-orm/d1` on the D1 binding.
-  - Option B: `drizzle-orm/libsql` on a local SQLite file.
+  - In use: `drizzle-orm/libsql` on a local SQLite file.
+  - If hosting moves to Workers: `drizzle-orm/d1` on the D1 binding.
   - Both drivers run `db.batch()` as one atomic transaction, so write code is
     the same on both.
 - **Migrations**: the schema is defined in TypeScript. `drizzle-kit` generates
-  plain SQL migration files, which are committed and applied with
-  `wrangler d1 migrations apply` (A) or Drizzle's migrator (B). The database
-  schema is never changed by hand.
+  plain SQL migration files, which are committed and applied with Drizzle's
+  migrator (or `wrangler d1 migrations apply` on D1). The database schema is
+  never changed by hand.
 
 ### Code rules
 
 1. Business logic depends only on a Drizzle SQLite database and an explicit
-   context (user, roles, channel `web` / `mcp` / `system`, current time). It
+   context (user, roles, channel `web` / `cli` / `mcp` / `system`, current time). It
    does not use Workers bindings (`env`), the execution context or Node APIs.
-2. Platform code is limited to thin entry points: the Worker entry (`fetch` to
-   the Hono app, `scheduled` to Cron jobs, the D1 binding) and, if option B is
-   chosen, a Node entry (HTTP server, SQLite file, scheduler).
+2. Platform code is limited to thin entry points: the Node entry (HTTP server,
+   SQLite file, scheduler, file store, mail) and, if hosting ever moves, a
+   Worker entry (`fetch` to the Hono app, `scheduled` to Cron jobs, the D1
+   binding).
 3. REST handlers and MCP tools call the same business functions; the channel
    is recorded in the audit log (AI-04).
 4. Every write that touches more than one row, including its audit entries,
@@ -54,7 +58,8 @@
    schema constraints or triggers: a violation fails its statement and rolls
    back the whole batch. Outbox item IDs (OFF-06) are inserted in the same
    batch under a unique constraint, so a retried save cannot apply twice.
-6. Request handlers stay light (10 ms CPU). Bulk file cleanup runs in a Cron job (ADR-0005).
+6. Request handlers stay light; bulk work such as backups runs in the
+   server's scheduler (ADR-0005).
 
 ## Options considered
 
@@ -81,20 +86,22 @@
     that requires login.
   - A static export avoids the server cost but drops Server Actions and route
     handlers, so a separate backend would still be needed.
-  - It would suit option B (Node on a VPS), but the stack must fit option A
-    first. Hono also leaves the front-end framework open.
+  - It would run on Node, but the offline and MCP points above still apply.
+    Hono also leaves the front-end framework open.
 
 ## Not decided here
 
-Production front-end framework, request validation library, MCP server and
-OAuth libraries (AUTH-03), email sending service (AUTH-01), test tooling and
-repository layout. Each gets a later ADR or spec.
+MCP server and OAuth libraries (AUTH-03) and test tooling. Decided elsewhere
+since: the front-end framework (React, frontend review 2026-12-11 and
+`docs/04-migration/02-proposal.md`), request validation (Zod), email sending
+(ADR-0011) and the repository layout (ADR-0006).
 
 ## Consequences
 
 - Writes follow one pattern: read, decide, then one atomic batch whose
   constraints re-check the decision. Some business rules live in the schema as
   well as in code.
-- Switching to option B means adding the Node entry point and swapping the
-  Drizzle driver; business logic and migrations stay unchanged.
+- Moving to Workers would mean adding the Worker entry point and swapping the
+  Drizzle driver; business logic and migrations stay unchanged. File storage,
+  backups and mail would need Worker adapters.
 - Drizzle-kit migrations are the single source of the database schema.

@@ -39,6 +39,20 @@ export function auditChange(db: Database, actor: Actor | null, entity: string, r
   });
 }
 
+type Fields = Record<string, unknown>;
+// AUD-01: an update records only the fields that changed, as `changes: { field: { from, to } }`, next to any context such as a reason.
+// `keys` defaults to the fields in `after`, so a partial update ignores fields it did not send; pass both sides' keys for a full replacement.
+export function updatePayload(before: Fields, after: Fields, context: Fields = {}, keys = Object.keys(after)) {
+  const changes = Object.fromEntries(keys.filter((key) => JSON.stringify(before[key] ?? null) !== JSON.stringify(after[key] ?? null))
+    .map((key) => [key, { from: before[key] ?? null, to: after[key] ?? null }]));
+  return { ...context, changes };
+}
+export const allKeys = (before: Fields, after: Fields) => [...new Set([...Object.keys(before), ...Object.keys(after)])];
+export function auditUpdate(db: Database, actor: Actor | null, entity: string, recordId: string, action: string, before: Fields, after: Fields,
+  context: Fields = {}, keys?: string[]) {
+  return auditChange(db, actor, entity, recordId, action, updatePayload(before, after, context, keys));
+}
+
 export function writeQueue() {
   let pending: Promise<unknown> = Promise.resolve();
   return function write<Result>(operation: () => Promise<Result>): Promise<Result> {

@@ -4,7 +4,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { ApiEnv } from '../auth.ts';
 import { homeInput } from '../address.ts';
-import { auditChange, isAdmin } from '../database.ts';
+import { auditChange, auditUpdate, isAdmin } from '../database.ts';
 import type { Database, Write } from '../database.ts';
 import { fail } from '../errors.ts';
 import { requireCapability } from '../permissions.ts';
@@ -42,7 +42,7 @@ export function createWarehouseRoutes(db: Database, write: Write) {
       const row = homeRow(partner?.alias ?? '', input, taken);
       const { id: _id, partnerId: _partner, ...before } = home;
       await db.batch([db.update(warehouses).set(row).where(eq(warehouses.id, id)),
-        auditChange(db, actor, 'warehouse', id, 'edit', { from: before, to: row })]);
+        auditUpdate(db, actor, 'warehouse', id, 'edit', before, row)]);
     });
     return context.json({ ok: true });
   });

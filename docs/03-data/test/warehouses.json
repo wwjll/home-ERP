@@ -1,0 +1,5 @@
+[
+  {"id":"4ba9222a-bdf5-4a58-b740-03c0ec5ce730","name":"Mike.W · Mississauga","location":"5020 Delaware Drive, Unit 2, Mississauga, ON L4Z 3C3, Canada","partner_id":"e1d41c4a-a34c-41ef-b4ba-b3842997a076","street1":"5020 Delaware Drive","street2":"Unit 2","city":"Mississauga","region":"ON","postal_code":"L4Z 3C3","country":"CA"},
+  {"id":"3aaa0bbd-1c4e-4671-a26e-0d464d4afce6","name":"Mike.W · Vancouver","location":"2150 W 41st Ave, Unit 3, Vancouver, BC V6M 1Z6, Canada","partner_id":"e1d41c4a-a34c-41ef-b4ba-b3842997a076","street1":"2150 W 41st Ave","street2":"Unit 3","city":"Vancouver","region":"BC","postal_code":"V6M 1Z6","country":"CA"},
+  {"id":"656a54c6-3d28-495f-a006-985d84e80a00","name":"Lily.C · Richmond","location":"8100 Granville Ave, Richmond, BC V6Y 1P3, Canada","partner_id":"5dba3123-737a-4e36-9bf4-af751181b339","street1":"8100 Granville Ave","street2":"","city":"Richmond","region":"BC","postal_code":"V6Y 1P3","country":"CA"}
+]

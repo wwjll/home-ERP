@@ -6,6 +6,7 @@
     "check": "for file in public/*.js public/views/*.js; do node --check \"$file\" || exit 1; done"
   },
   "dependencies": {
+    "mapbox-gl": "3.37.0",
     "tabulator-tables": "6.7.1"
   }
 }

@@ -1,7 +1,7 @@
 import { api } from '../client.js';
 import { ic } from '../icons.js';
 import { T } from '../preferences.js';
-import { avatar, button, can, choose, editButton, esc, field, fold, form, inline, label, page, pageName, passwordAttrs, pill, send, stack, table } from './shared.js';
+import { actablePartners, avatar, button, can, choose, editButton, esc, field, fold, form, inline, label, page, pageName, passwordAttrs, pill, send, stack, table } from './shared.js';
 
 const provinces = [
   'AB Alberta', 'BC British Columbia', 'MB Manitoba', 'NB New Brunswick', 'NL Newfoundland and Labrador', 'NS Nova Scotia',
@@ -44,13 +44,17 @@ function accountDialog(actor, row) {
     <button type="submit" class="btn">${T('保存', 'Save')}</button></div>
     <p class="t-xs c3">${T('用户名创建后不能修改。修改显示名会同步更新家庭仓名称。', 'The username cannot be changed. Renaming also renames the home warehouses.')}</p>`,
     `data-id="${esc(row.id)}"`);
+  // AUTH-15: admins can only remove an email; binding needs the account holder to open the link.
+  const emailRow = `<div class="set-row flush"><div><div class="lbl">${T('登录邮箱', 'Sign-in email')}</div>
+    <div class="${row.email ? 'bold' : 't-sm c3'}">${row.email ? esc(row.email) : T('未绑定（只能由本人在“我的账户”里绑定）', 'None (only the account holder can add one in My account)')}</div></div>
+    ${row.email ? button('remove-email', T('解绑', 'Remove'), row.id, `data-email="${esc(row.email)}"`, 'danger') : ''}</div>`;
   const homeItem = (home) => `<details class="home-item"><summary>${homeSummary(home)}<span class="home-edit">${ic('pencil', 13)}${T('编辑', 'Edit')}</span></summary>
     ${form('edit-warehouse', homeFields(home) + send(T('保存家庭仓', 'Save home warehouse')), `data-id="${esc(home.id)}"`)}</details>`;
   const addHome = row.active ? `<details class="home-item add"><summary><span class="row">${ic('plus', 14)}${T('添加家庭仓', 'Add home warehouse')}</span></summary>
     ${form('add-warehouse', homeFields() + send(T('添加家庭仓', 'Add home warehouse')), `data-id="${esc(row.id)}"`)}</details>` : '';
   const status = button('activate', row.active ? T('停用账户', 'Deactivate account') : T('启用账户', 'Activate account'), row.id,
     `data-active="${row.active}"`, row.active ? 'danger' : '');
-  const sections = (profile ? section(T('账户信息', 'Account'), aliasForm) : '') +
+  const sections = (profile ? section(T('账户信息', 'Account'), aliasForm + emailRow) : '') +
     (homesEditable ? section(T('家庭仓', 'Home warehouses'), `<div class="home-list">${row.warehouses.map(homeItem).join('')}${addHome}</div>`) : '') +
     (resettable ? section(T('密码与状态', 'Password and status'), `<div class="toolbar">${button('reset', T('重置密码', 'Reset password'), row.id)}${status}</div>`) : '');
   return editButton('account-' + row.id) + `<dialog class="modal wide" data-dialog="account-${esc(row.id)}"><div class="dlg-top">${avatar(row.alias, 'sm')}
@@ -82,7 +86,7 @@ export async function people(actor, sub) {
 }
 async function acting(tabs) {
   const rows = await api('/people');
-  const partners = rows.filter(row => row.role === 'partner' && row.active && row.warehouses.length);
+  const partners = actablePartners(rows);
   return page(pageName('people'), stack(tabs + table([T('合作伙伴', 'Partner'), T('仓库', 'Warehouse'), T('操作', 'Action')], partners.map(row => [
     `<div class="cell-2"><b>${esc(row.alias)}</b><span class="t-xs c3">${esc(row.username)}</span></div>`,
     row.warehouses.map(home => esc(home.name)).join(' · '),

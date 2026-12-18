@@ -4,12 +4,12 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { ApiEnv } from '../auth.ts';
 import { homeInput, homeName } from '../address.ts';
-import { auditChange } from '../database.ts';
+import { auditChange, auditUpdate } from '../database.ts';
 import type { Database, Write } from '../database.ts';
 import { fail } from '../errors.ts';
 import { hashPassword } from '../password.ts';
 import { can, requireCapability } from '../permissions.ts';
-import { sessions, users, warehouses } from '../schema.ts';
+import { emailCodes, emailLinks, sessions, users, warehouses } from '../schema.ts';
 import { body, passwordInput, required, usernameInput } from '../validation.ts';
 import { homeRow, requireAdmin } from './shared.ts';
 
@@ -28,7 +28,7 @@ export function createPeopleRoutes(db: Database, write: Write) {
   app.get('/people', async (context) => {
     requireAdmin(context.get('actor'));
     const people = await db.select({
-      id: users.id, alias: users.alias, username: users.username, role: users.role, active: users.active,
+      id: users.id, alias: users.alias, username: users.username, role: users.role, active: users.active, email: users.email,
     }).from(users).orderBy(users.alias);
     const homes = await db.select().from(warehouses).orderBy(warehouses.name);
     return context.json(people.map(person => {
@@ -83,7 +83,7 @@ export function createPeopleRoutes(db: Database, write: Write) {
             .where(and(sql`lower(${users.alias}) = lower(${input.alias})`, ne(users.id, target.id))).get();
           if (taken) fail(409, 'Another account already uses that alias');
           statements.push(db.update(users).set({ alias: input.alias }).where(eq(users.id, target.id)),
-            auditChange(db, actor, 'user', target.id, 'edit', { alias: { from: target.alias, to: input.alias } }));
+            auditUpdate(db, actor, 'user', target.id, 'edit', target, { alias: input.alias }));
           const homes = await db.select().from(warehouses).where(eq(warehouses.partnerId, target.id)).orderBy(warehouses.name);
           const names: string[] = [];
           for (const home of homes.filter((row) => row.city)) {
@@ -91,7 +91,7 @@ export function createPeopleRoutes(db: Database, write: Write) {
             names.push(name);
             if (name !== home.name) {
               statements.push(db.update(warehouses).set({ name }).where(eq(warehouses.id, home.id)),
-                auditChange(db, actor, 'warehouse', home.id, 'edit', { name: { from: home.name, to: name } }));
+                auditUpdate(db, actor, 'warehouse', home.id, 'edit', home, { name }));
             }
           }
         }
@@ -107,6 +107,25 @@ export function createPeopleRoutes(db: Database, write: Write) {
         db.update(users).set(changes).where(eq(users.id, target.id)),
         db.delete(sessions).where(eq(sessions.userId, target.id)),
         auditChange(db, actor, 'user', target.id, 'password' in input ? 'resetPassword' : input.active ? 'activate' : 'deactivate'),
+      ]);
+    });
+    return context.json({ ok: true });
+  });
+  // AUTH-15: admins who may edit an account can remove its email (lost mailbox) but never add or change one.
+  app.delete('/people/:id/email', async (context) => {
+    const actor = context.get('actor');
+    requireCapability(actor, 'accounts.edit');
+    const id = context.req.param('id');
+    await write(async () => {
+      const target = await db.select().from(users).where(eq(users.id, id)).get();
+      if (!target) fail(404, 'Account not found');
+      if (target.role !== 'partner' && !can(actor, 'accounts.admins')) fail(403, 'You cannot edit this account');
+      if (!target.email) return;
+      await db.batch([
+        db.update(users).set({ email: null }).where(eq(users.id, target.id)),
+        db.delete(emailLinks).where(eq(emailLinks.userId, target.id)),
+        db.delete(emailCodes).where(eq(emailCodes.userId, target.id)),
+        auditUpdate(db, actor, 'user', target.id, 'removeEmail', { email: target.email }, { email: null }),
       ]);
     });
     return context.json({ ok: true });

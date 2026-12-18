@@ -3,10 +3,14 @@
 - Status: **Accepted**
 - Date: 2026-11-28
 - Updated: 2026-12-03. ADR-0005 supersedes the original Feishu mirror and document decisions.
+- Updated: 2026-12-17. The database is a local SQLite file on the
+  self-hosted server (ADR-0001); D1 applies only if hosting moves to Workers.
 
 ## Decision
 
-SQLite (D1 on Cloudflare) is the only system of record. All ERP writes and reads use SQLite. ADR-0005 governs files, reference documents and backups.
+SQLite is the only system of record: a local file on the server, one per
+data set (ADR-0006). All ERP writes and reads use SQLite. ADR-0005 governs
+files, reference documents and backups.
 
 ## Options Considered (Historical)
 
@@ -44,4 +48,4 @@ backup plan.
 
 ## Consequences
 
-Business data and file metadata live in D1. External file storage has no authority over ERP records.
+Business data and file metadata live in SQLite. External file storage has no authority over ERP records.

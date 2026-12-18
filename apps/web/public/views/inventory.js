@@ -1,15 +1,47 @@
 import { api } from '../client.js';
+import { ic } from '../icons.js';
 import { T } from '../preferences.js';
-import { admin, checkbox, choose, date, editButton, editDialog, esc, field, filterToolbar, filterValues, fold, form, importField, importedTag, inline, label, lookup, noMatch, notes, page, pageName, product, productCell, quantity, sectionHead, send, stack, table, tag, time, warehouse, yesNo } from './shared.js';
+import { admin, categoryChoices, categoryKey, checkbox, choose, date, editButton, editDialog, esc, field, filterValues, fold, form, importField, inline, label, notes, page, pageName, pill, product, productCell, quantity, send, stack, table, warehouse, yesNo } from './shared.js';
+
+// INV-09: one row per product; the status selector keeps products with units in that status. Disposed is not in stock but stays listed (INV-10).
+const statusChoices = () => [['active', T('在库（全部）', 'In stock (all)')], ...['pending', 'available', 'boxed', 'disposed'].map((status) => [status, label(status)])];
+const statusMatches = (status, row) => (status === 'active' ? row.onHand : row[status]) > 0;
+const count = (value) => value ? String(value) : '<span class="c3">0</span>';
+// INV-09: the products whose stock lines are expanded; kept here so they stay open when the page re-renders after an edit.
+export const expandedLines = new Set();
 
 export async function inventory(actor, raw = '') {
-  const values = ['shipped', 'all'].includes(raw) ? { scope: raw } : filterValues(raw);
-  const [stock, warehouses, products, receipts, lines] = await Promise.all([api('/inventory'), api('/warehouses'), api('/products'),
-    api('/receipts'), api('/stock-lines?view=all')]);
-  const active = lines.filter((row) => row.status !== 'shipped');
-  const warehouseNames = lookup(warehouses);
-  const productNames = lookup(products);
-  const many = admin(actor) || warehouses.length > 1;
+  const values = filterValues(raw);
+  const status = statusChoices().some(([key]) => key === values.status) ? values.status : 'active';
+  const disposedView = status === 'disposed';
+  // /inventory totals the lines per warehouse and product (INV-06); /stock-lines lists the in-stock lines behind them, or the disposed ones.
+  const [warehouses, products, stock, lines] = await Promise.all([api('/warehouses'), api('/products'), api('/inventory'),
+    api(disposedView ? '/stock-lines?view=disposed' : '/stock-lines')]);
+  // INV-09: the address wins, then the user's default warehouse, then the only warehouse; several warehouses fall back to all of them.
+  const visible = (id) => warehouses.some((row) => row.id === id);
+  const several = warehouses.length > 1;
+  const selected = several && values.warehouse === 'all' ? 'all'
+    : [values.warehouse, actor.defaultWarehouseId, warehouses.length === 1 ? warehouses[0].id : ''].find((id) => id && visible(id)) ?? (several ? 'all' : '');
+  const everywhere = selected === 'all';
+  const inScope = (row) => everywhere || row.warehouseId === selected;
+  const warehouseName = (id) => warehouses.find((row) => row.id === id)?.name ?? '';
+  // All warehouses: one row per product, adding up its rows from each warehouse.
+  const warehouseStock = [...stock.filter(inScope).reduce((rows, row) => {
+    const seen = rows.get(row.productId);
+    rows.set(row.productId, seen ? { ...seen, ...Object.fromEntries(['onHand', 'pending', 'available', 'boxed', 'disposed'].map((key) => [key, seen[key] + row[key]])) } : row);
+    return rows;
+  }, new Map()).values()].sort((left, right) => left.code.localeCompare(right.code));
+  const warehouseLines = lines.filter(inScope);
+  // INV-09: the category selector offers the categories of the products in the selected warehouse.
+  const productById = new Map(products.map((row) => [row.id, row]));
+  const productOf = (row) => productById.get(row.productId);
+  const categories = categoryChoices(warehouseStock.map(productOf).map((item) => item ?? {}));
+  const category = values.category && categories.some(([key]) => key === values.category) ? values.category : '';
+  const inCategory = warehouseStock.filter((row) => !category || categoryKey(productOf(row)) === category);
+  const codes = [...new Set([...inCategory.map((row) => row.code), ...(values.code ? [values.code] : [])])].sort();
+  const code = values.code ?? '';
+  const shown = inCategory.filter((row) => (!code || row.code === code) && statusMatches(status, row));
+
   const types = ['purchase', 'return', 'transfer', 'other'].map((key) => [key, label(key)]);
   const typeHelp = [
     ['purchase', T('新买进的库存：从供应商或商店买来、寄到家庭仓的货。', 'New stock bought from a supplier or store and shipped to the home warehouse.')],
@@ -19,62 +51,75 @@ export async function inventory(actor, raw = '') {
   ].map(([key, text]) => `<span class="tip-row"><b>${esc(label(key))}</b>${esc(text)}</span>`).join('') +
     `<span class="tip-foot">${T('所有类型收货后都先计入「待处理」，处理完成后才变成可用。', 'Every type starts as pending and becomes available after processing.')}</span>`;
   const receive = !admin(actor) && warehouses.length && products.length ? fold(T('收货', 'Receive stock'), form('receipt',
-    inline(warehouse(warehouses, actor) + product(products) + quantity() + choose(T('类型', 'Type'), 'kind', types, undefined, true, typeHelp)) +
+    inline(warehouse(warehouses, actor, everywhere ? '' : selected) + product(products) + quantity() + choose(T('类型', 'Type'), 'kind', types, undefined, true, typeHelp)) +
     `<div class="checks">${checkbox('multipleReturns', T('多次退货（这批货之前已被退回过）', 'Multiple returns (these goods were returned before)'))}</div>` +
     notes() + importField(actor) + send(T('记录收货', 'Record receipt'))), 'receive') : '';
   const steps = [['inspect', T('检查机器状况', 'Inspect condition')], ['accessories', T('更换配件', 'Replace accessories')],
     ['label', T('更换标签', 'Replace labels')], ['package', T('包装', 'Package')]];
   const checks = steps.map(([key, name]) => `<label class="checkline"><input type="checkbox" name="steps" value="${key}"> ${esc(name)}</label>`).join('');
-  const pendingLines = active.filter((row) => row.status === 'pending');
-  const lineOptions = pendingLines.map((row) => `<option value="${esc(row.id)}" data-qty="${row.quantity}">${esc([row.code, ...(many ? [row.warehouse] : []),
+  const pendingLines = warehouseLines.filter((row) => row.status === 'pending');
+  const lineOptions = pendingLines.map((row) => `<option value="${esc(row.id)}" data-qty="${row.quantity}">${esc([...(everywhere ? [warehouseName(row.warehouseId)] : []), row.code,
     T(`待处理 ${row.quantity}`, `${row.quantity} pending`), date(row.createdAt), ...(row.notes ? [row.notes.slice(0, 30)] : [])].join(' · '))}</option>`).join('');
-  const lineSelect = `<label class="field grow"><span class="lbl">${T('库存明细', 'Stock line')}</span><select class="input" name="stockLineId" required>${warehouses.length > 1 ? `<option value="">${T('请选择仓库和库存明细', 'Select a warehouse and stock line')}</option>` : ''}${lineOptions}</select></label>`;
+  const lineSelect = `<label class="field grow"><span class="lbl">${T('库存明细', 'Stock line')}</span><select class="input" name="stockLineId" required>${lineOptions}</select></label>`;
   const firstQuantity = pendingLines[0]?.quantity ?? 1;
   const processStock = !admin(actor) && pendingLines.length ? fold(T('处理待处理库存', 'Process pending stock'), form('processing',
     inline(lineSelect + field(T('转为可用', 'Make available'), 'quantity', `type="number" min="0" max="${firstQuantity}" required inputmode="numeric"`, firstQuantity) +
       field(T('报废（损坏）', 'Dispose (damaged)'), 'disposed', `type="number" min="0" max="${firstQuantity}" required inputmode="numeric"`, 0)) +
     `<div class="field"><span class="lbl">${T('已完成的步骤', 'Completed steps')}</span>
     <div class="checks">${checks}</div></div>` + notes() + importField(actor) + send(T('保存处理结果', 'Save processing'))), 'process') : '';
-  const cols = [T('编码', 'Code'), T('在库', 'On hand'), T('待处理', 'Pending'), T('已装箱', 'Boxed'), T('可用', 'Available')];
-  const quantities = table(many ? [T('仓库', 'Warehouse'), ...cols] : cols, stock.map((row) => {
-    const cells = [productCell(row), row.onHand, row.pending ? `<span class="tone-pending">${row.pending}</span>` : '0',
-      row.boxed ? `<span class="tone-allocated">${row.boxed}</span>` : '0', `<b>${row.available}</b>`];
-    return { cells: many ? [esc(row.warehouse), ...cells] : cells, attrs: `data-sum data-code="${esc(row.code)}" data-warehouse="${esc(row.warehouseId)}"` };
-  }), T('还没有库存记录。', 'No stock recorded.'), many ? [2, 3, 4, 5] : [1, 2, 3, 4]);
-  const codes = [...new Set(lines.map((row) => row.code))].sort();
-  const filterFields = [
-    ['code', T('产品', 'Product'), codes.map((code) => [code, code])],
-    ...(many ? [['warehouse', T('仓库', 'Warehouse'), warehouses.map((row) => [row.id, row.name])]] : []),
-  ];
-  const flagFields = [['available', T('可用', 'Available')], ['boxed', T('已装箱', 'Boxed')],
-    ['settled', T('已结算', 'Settled')], ['returns', T('多次退货', 'Multiple returns')]];
-  const filterBar = filterToolbar({ target: 'inventory', values, fields: filterFields, flags: flagFields,
-    scopes: [['active', T('在库', 'In stock')], ['shipped', T('已发货', 'Shipped')], ['all', T('全部', 'All')]], placeholder: T('搜索编码或备注', 'Search code or notes') });
-  const orderLink = (row) => row.recordId ? ` <a class="link t-xs" href="#orders/${esc(row.recordId)}">${esc(row.record || T('工单', 'Order'))}</a>` : '';
-  const reason = (row) => ['pending', 'shipped', 'disposed'].includes(row.status) ? ` <span class="c3 t-xs">${esc(label(row.status))}</span>` : '';
-  const lineFields = (row) => `<p class="c3 t-sm">${esc([row.code, ...(many ? [row.warehouse] : []), T(`数量 ${row.quantity}`, `Quantity ${row.quantity}`)].join(' · '))}</p>
-    <div class="checks">${checkbox('multipleReturns', T('多次退货', 'Multiple returns'), row.multipleReturns)}${admin(actor) ? checkbox('settled', T('已结算', 'Settled'), row.settled) : ''}</div>` + notes(row.notes);
-  const lineCols = [T('编码', 'Code'), T('数量', 'Quantity'), T('可用', 'Available'), T('已装箱', 'Boxed'), T('已结算', 'Settled'),
-    T('多次退货', 'Multiple returns'), T('备注', 'Notes'), T('入库日期', 'Received'), ''];
-  const lineTable = table(many ? [T('仓库', 'Warehouse'), ...lineCols] : lineCols, lines.map((row) => {
-    const cells = [productCell(row), `<b>${row.quantity}</b>`, yesNo(row.status === 'available', 'available', reason(row) + (row.status === 'shipped' ? orderLink(row) : '')),
-      yesNo(row.status === 'boxed', 'allocated', row.status === 'boxed' ? orderLink(row) : ''), yesNo(row.settled), yesNo(row.multipleReturns, 'pending'),
-      row.notes ? `<span class="cell-notes">${esc(row.notes)}</span>` : '<span class="c3">—</span>', `<span class="c3 t-sm">${date(row.createdAt)}</span>`,
-      editButton('line-' + row.id) + editDialog('line-' + row.id, 'edit-stock-line', row.id, T('编辑库存明细', 'Edit stock line'), lineFields(row))];
-    const flags = { available: row.status === 'available', boxed: row.status === 'boxed', settled: row.settled, returns: row.multipleReturns };
-    const attrs = `data-line data-code="${esc(row.code)}" data-warehouse="${esc(row.warehouseId)}" data-qty="${row.quantity}" ` +
-      `data-scope="${['shipped', 'disposed'].includes(row.status) ? row.status : 'active'}" data-search="${esc((row.code + ' ' + row.notes).toLowerCase())}" ` +
-      Object.entries(flags).map(([key, value]) => `data-${key}="${value ? 'yes' : 'no'}"`).join(' ');
-    return { cells: many ? [esc(row.warehouse), ...cells] : cells, attrs };
-  }), T('还没有库存明细。', 'No stock lines yet.'), many ? [2] : [1]);
-  const historyCols = [T('时间', 'Date'), T('产品', 'Product'), T('类型', 'Type'), T('数量', 'Quantity')];
-  const history = table(many ? [historyCols[0], T('仓库', 'Warehouse'), ...historyCols.slice(1)] : historyCols, receipts.map((row) => {
-    const cells = [productCell(productNames[row.productId]), tag(label(row.kind)) + importedTag(row), row.quantity];
-    return many ? [time(row.createdAt), esc(warehouseNames[row.warehouseId]?.name), ...cells] : [time(row.createdAt), ...cells];
-  }), T('还没有收货记录。', 'No receipts yet.'), many ? [4] : [3]);
-  const actingHint = admin(actor) ? `<div class="banner info"><span class="grow">${T('收货和处理库存前，请先选择要代操作的合作伙伴。', 'Choose a partner before receiving or processing stock.')}</span><a class="btn sm" href="#people/acting">${T('代为操作', 'Act as a partner')}</a></div>` : '';
-  return page(pageName('inventory'), stack(actingHint + receive + processStock + filterBar + quantities + noMatch('sum') +
-    sectionHead(T('库存明细', 'Stock lines'), '<span class="c3 t-sm" data-filter-count></span>') + lineTable + noMatch('line') +
-    sectionHead(T('最近收货', 'Recent receipts')) + history),
-    { sub: T('可用 = 在库 − 待处理 − 已装箱。装箱会冻结库存，装箱的货不再可用。', 'Available = on hand − pending − boxed. Boxing freezes stock, so boxed units are no longer available.') });
+
+  // INV-09: four separate selectors; the partner's default warehouse preselects the warehouse.
+  const warehouseChoices = [...(several ? [['all', T('全部仓库', 'All warehouses')]] : []), ...warehouses.map((row) => [row.id, row.name])];
+  const filters = `<div class="page-filters" data-page-filters="inventory">
+    ${choose(T('仓库', 'Warehouse'), 'warehouse', warehouseChoices, selected, false)}
+    ${choose(T('分类', 'Category'), 'category', [['', T('全部分类', 'All categories')], ...categories], category, false)}
+    ${choose(T('产品', 'Product'), 'code', [['', T('全部产品', 'All products')], ...codes.map((value) => [value, value])], code, false)}
+    ${choose(T('状态', 'Status'), 'status', statusChoices(), status, false)}</div>`;
+
+  const orderLink = (row) => row.recordId && row.status === 'boxed' ? ` <a class="link t-xs" href="#orders/${esc(row.recordId)}">${esc(row.record || T('工单', 'Order'))}</a>` : '';
+  const batchStatus = (row) => row.status === 'disposed'
+    ? `<label class="checkline restore-check"><input type="checkbox" name="restore" value="1"> ${T(`整批恢复为可用（${row.quantity} 件）`, `Restore all to available (${row.quantity})`)}</label>`
+    : `<label class="checkline dispose-check"><input type="checkbox" name="dispose" value="1"> ${T(`整批报废（${row.quantity} 件）`, `Dispose all (${row.quantity})`)}</label>`;
+  const batchFields = (row, unitEditable) => `<div class="checks">${checkbox('multipleReturns', T('多次退货', 'Multiple returns'), row.multipleReturns)}${admin(actor) ? checkbox('settled', T('已结算', 'Settled'), row.settled) : ''}${unitEditable
+    ? batchStatus(row) : ''}</div>` + notes(row.notes);
+  const unitHint = (row) => row.status === 'disposed'
+    ? T('取消勾选「报废」的件会恢复为可用；只恢复一部分时，恢复的件拆成新的库存明细。', 'Unticked units are restored to available; restoring only some splits them into a new stock line.')
+    : T('和整批不同的件会拆成新的库存明细；报废的件不再计入在库。', 'Units that differ from the line split into new stock lines; disposed units leave stock.');
+  // INV-10: pending, available and disposed lines edit as a batch or unit by unit; the unit rows are built when the tab opens (app.js).
+  const lineFields = (row) => {
+    const head = `<p class="c3 t-sm">${esc([row.code, label(row.status), T(`数量 ${row.quantity}`, `Quantity ${row.quantity}`)].join(' · '))}</p>`;
+    if (!['pending', 'available', 'disposed'].includes(row.status)) return head + batchFields(row, false);
+    return head + `<input type="hidden" name="mode" value="batch">
+      <div class="seg line-mode"><button type="button" class="on" data-action="line-mode" data-mode="batch">${T('整批', 'Batch')}</button>
+      <button type="button" data-action="line-mode" data-mode="units">${T('逐件', 'Unit by unit')}</button></div>
+      <div class="stack" data-mode-panel="batch">${batchFields(row, true)}</div>
+      <div data-mode-panel="units" hidden><div class="unit-list" data-units data-quantity="${row.quantity}" data-multiple="${row.multipleReturns ? 1 : ''}"
+        data-disposed="${row.status === 'disposed' ? 1 : ''}" data-notes="${esc(row.notes ?? '')}"></div>
+      <p class="c3 t-xs">${unitHint(row)}</p></div>`;
+  };
+  // INV-09: a product row expands in place to its stock lines; editing a line opens one dialog.
+  const productLines = (row) => warehouseLines.filter((line) => line.productId === row.productId);
+  const lineCols = [...(everywhere ? [T('仓库', 'Warehouse')] : []), T('状态', 'Status'), T('数量', 'Quantity'), T('已结算', 'Settled'), T('多次退货', 'Multiple returns'), T('备注', 'Notes'), T('入库日期', 'Received'), ''];
+  const lineRows = (row) => productLines(row).map((line) => [...(everywhere ? [esc(warehouseName(line.warehouseId))] : []), pill(line.status) + orderLink(line), `<b>${line.quantity}</b>`, yesNo(line.settled), yesNo(line.multipleReturns, 'pending'),
+    line.notes ? `<span class="cell-notes">${esc(line.notes)}</span>` : '<span class="c3">—</span>', `<span class="c3 t-sm">${date(line.createdAt)}</span>`, editButton('line-' + line.id)]);
+  const linesTable = (row) => table(lineCols, lineRows(row), T('没有库存明细。', 'No stock lines.'), [everywhere ? 2 : 1],
+    [T(`合计 ${productLines(row).length} 条`, `Total · ${productLines(row).length} ${productLines(row).length === 1 ? 'line' : 'lines'}`), ...(everywhere ? [''] : []), `<b>${disposedView ? row.disposed : row.onHand}</b>`, '', '', '', '', '']);
+  const editDialogs = shown.flatMap(productLines).map((line) => editDialog('line-' + line.id, 'edit-stock-line', line.id, T('编辑库存明细', 'Edit stock line'), lineFields(line))).join('');
+  const toggle = (row, open) => `<button class="icon-btn inv-chev" type="button" data-action="toggle-lines" aria-expanded="${open}"
+    title="${T('库存明细', 'Stock lines')}" aria-label="${T(`${row.code} 的库存明细`, `Stock lines of ${row.code}`)}">${ic('chevD', 15)}</button>`;
+
+  const cols = [T('编码', 'Code'), T('在库', 'On hand'), label('pending'), label('available'), label('boxed'), ...(disposedView ? [label('disposed')] : []), ''];
+  const rows = shown.map((row) => {
+    const open = expandedLines.has(row.productId);
+    return { cells: [productCell(row), `<b>${row.onHand}</b>`, count(row.pending), count(row.available), count(row.boxed), ...(disposedView ? [`<b>${row.disposed}</b>`] : []), toggle(row, open)],
+      attrs: `class="tap inv-row${open ? ' open' : ''}" data-expand="${esc(row.productId)}"`,
+      after: `<tr class="inv-sub" data-lines="${esc(row.productId)}"${open ? '' : ' hidden'}><td colspan="${cols.length}">${linesTable(row)}</td></tr>` };
+  });
+  const sum = (key) => shown.reduce((total, row) => total + row[key], 0);
+  const totals = [T(`合计 ${shown.length} 个产品`, `Total · ${shown.length} ${shown.length === 1 ? 'product' : 'products'}`),
+    `<b>${sum('onHand')}</b>`, String(sum('pending')), String(sum('available')), String(sum('boxed')), ...(disposedView ? [`<b>${sum('disposed')}</b>`] : []), ''];
+  const emptyText = selected ? T('没有符合条件的库存。', 'No stock matches.') : T('请先选择仓库。', 'Select a warehouse first.');
+  const actHint = admin(actor) ? T('收货和处理库存需要代合作伙伴操作，点这里开始。', 'Receiving and processing stock needs partner rights. Start here.') : '';
+  return page(pageName('inventory'), stack(receive + processStock + filters + table(cols, rows, emptyText, disposedView ? [1, 2, 3, 4, 5] : [1, 2, 3, 4], totals) + editDialogs),
+    { sub: T('可用 = 在库 − 待处理 − 已装箱。装箱会冻结库存，装箱的货不再可用。', 'Available = on hand − pending − boxed. Boxing freezes stock, so boxed units are no longer available.'), actHint });
 }

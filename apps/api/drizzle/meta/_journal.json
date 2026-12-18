@@ -85,6 +85,34 @@
       "when": 1796786026696,
       "tag": "0011_import_boxes_disposed",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1796951992180,
+      "tag": "0012_drop_product_import",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1797042343883,
+      "tag": "0013_default_warehouse",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1797402284009,
+      "tag": "0014_email_sign_in",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1797544928148,
+      "tag": "0015_storage_caps",
+      "breakpoints": true
     }
   ]
 }

@@ -5,14 +5,14 @@ export const pages = [
   ['overview', 'grid', () => T('总览', 'Overview'), 'workspace'],
   ['inventory', 'box', () => T('库存', 'Inventory'), 'workspace'],
   ['catalog', 'tag', () => T('产品', 'Catalog'), 'workspace'],
-  ['orders', 'truck', () => T('工单', 'Outbound orders'), 'workspace'],
+  ['orders', 'truck', () => T('工单', 'Outbound'), 'workspace'],
   ['tasks', 'tasks', () => T('任务', 'Tasks'), 'money'],
-  ['requests', 'receipt', () => T('报销/核销', 'Requests'), 'money'],
+  ['requests', 'receipt', () => T('核销', 'Requests'), 'money'],
   ['settlement', 'wallet', () => T('结算', 'Settlement'), 'money'],
   ['people', 'users', () => T('账户', 'Accounts'), 'admin'],
   ['files', 'db', () => T('文件', 'Files'), 'admin'],
-  ['audit', 'history', () => T('审计日志', 'Audit log'), 'admin'],
-  ['database', 'db', () => T('数据库表', 'Database tables'), 'admin', 'database.read'],
+  ['audit', 'history', () => T('日志', 'Log'), 'admin', 'audit.read'],
+  ['database', 'db', () => T('数据库', 'Database'), 'admin', 'database.read'],
   ['settings', 'settings', () => T('设置', 'Settings'), 'settings'],
 ];
 export const sections = [
@@ -28,18 +28,21 @@ export const can = (actor, capability) => Boolean(actor.capabilities?.includes(c
 // Partners may add and delete their own warehouse's columns once the owner approves the admin flow.
 const partnerColumns = false;
 export const manageColumns = (actor) => admin(actor) || (partnerColumns && Boolean(actor.warehouseIds?.length));
-export const editing = { columns: false };
 export const fieldName = (definition) => T(definition.nameZh || definition.name, definition.name);
-export const visiblePage = (actor, [, , , group, capability]) => (group !== 'admin' || admin(actor)) && (!capability || can(actor, capability));
+// BKP-05: partners open Files for its Backup tab only, to download their own data.
+export const visiblePage = (actor, [key, , , group, capability]) => (group !== 'admin' || admin(actor) || key === 'files') && (!capability || can(actor, capability));
 export const allowed = (actor, page) => pages.some((entry) => entry[0] === page && visiblePage(actor, entry));
+// PTN-03: the floating "act as a partner" control appears on workspace pages only.
+export const actingPage = (key) => ['workspace', 'money'].includes(pages.find(([name]) => name === key)?.[3]);
+export const actablePartners = (people) => people.filter((person) => person.role === 'partner' && person.active && person.warehouses.length);
 export const pageName = (key) => pages.find(([name]) => name === key)?.[2]() ?? key;
 
 const labels = {
-  draft: ['草稿', 'Draft'], submitted: ['已提交', 'Submitted'], completed: ['已完成', 'Completed'], cancelled: ['已取消', 'Cancelled'],
+  draft: ['草稿', 'Draft'], planned: ['计划中', 'Planned'], submitted: ['已提交', 'Submitted'], completed: ['已完成', 'Completed'], cancelled: ['已取消', 'Cancelled'],
   assigned: ['已指派', 'Assigned'], inProgress: ['进行中', 'In progress'], approved: ['已通过', 'Approved'], rejected: ['已驳回', 'Rejected'],
-  withdrawn: ['已撤回', 'Withdrawn'], stored: ['已上传', 'Stored'], expired: ['已过期', 'Expired'], deleted: ['已删除', 'Deleted'],
+  withdrawn: ['已撤回', 'Withdrawn'], stored: ['已上传', 'Stored'], cleared: ['已清理', 'Cleared'], deleted: ['已删除', 'Deleted'],
   return: ['退货', 'Return'], transfer: ['转运', 'Transfer'], purchase: ['采购', 'Purchase'], other: ['其他', 'Other'],
-  outboundOrder: ['工单', 'Outbound order'], task: ['任务', 'Task'], request: ['报销/核销', 'Request'],
+  outboundOrder: ['工单', 'Outbound order'], task: ['任务', 'Task'], request: ['核销', 'Request'],
   reimbursement: ['报销', 'Reimbursement'], workClaim: ['核销', 'Work claim'],
   superAdmin: ['超级管理员', 'Super admin'], admin: ['管理员', 'Admin'], partner: ['合作伙伴', 'Partner'],
   label: ['面单', 'Label'], evidence: ['凭证', 'Evidence'], web: ['网页', 'Web'], system: ['系统', 'System'],
@@ -47,17 +50,25 @@ const labels = {
   actAs: ['开始代操作', 'Start acting as'], stopActing: ['结束代操作', 'Stop acting as'],
   complete: ['完成', 'Complete'], cancel: ['取消', 'Cancel'], start: ['开始', 'Start'], approve: ['通过', 'Approve'],
   reject: ['驳回', 'Reject'], withdraw: ['撤回', 'Withdraw'], receive: ['收货', 'Receive'], process: ['处理', 'Process'],
-  setCustomField: ['修改自定义列', 'Set custom field'], setPreferences: ['修改偏好', 'Set preferences'], delete: ['删除', 'Delete'],
+  setCustomField: ['修改自定义列', 'Set custom field'], setInboundNumber: ['修改入库单号', 'Set inbound number'], setPreferences: ['修改偏好', 'Set preferences'], delete: ['删除', 'Delete'],
   changePassword: ['修改密码', 'Change password'], resetPassword: ['重置密码', 'Reset password'],
   activate: ['启用', 'Activate'], deactivate: ['停用', 'Deactivate'], createOwner: ['创建所有者', 'Create owner'],
   user: ['用户', 'User'], warehouse: ['仓库', 'Warehouse'], product: ['产品', 'Product'], receipt: ['收货记录', 'Receipt'],
   stock: ['库存', 'Stock'], stockLine: ['库存明细', 'Stock line'], orderField: ['自定义列', 'Custom column'], file: ['文件', 'File'],
   pending: ['待处理', 'Pending'], available: ['可用', 'Available'], boxed: ['已装箱', 'Boxed'], shipped: ['已发货', 'Shipped'],
   disposed: ['已报废', 'Disposed'], imported: ['补录', 'Imported'],
+  processing: ['送仓中', 'Processing'], returned: ['已转回计划', 'Returned to plan'],
+  editPlan: ['修改计划', 'Edit plan'], addBox: ['添加一箱', 'Add box'], editBox: ['修改箱子', 'Edit box'], releaseBox: ['解除装箱', 'Release box'],
+  assignBatch: ['安排送仓批次', 'Create shipment batch'], completeBox: ['完成一箱', 'Complete box'], completeBatch: ['完成所选箱子', 'Complete selected boxes'],
+  returnBoxes: ['转回计划', 'Return boxes to plan'], restoreBoxes: ['恢复送仓', 'Restore boxes to shipment'], returnBox: ['转回计划', 'Return box to plan'],
+  linkStock: ['关联库存', 'Link stock'], unlinkStock: ['取消关联库存', 'Unlink stock'], split: ['拆分', 'Split'],
+  upload: ['上传', 'Upload'], update: ['修改', 'Update'], clear: ['超出上限清理', 'Cleared over cap'], download: ['下载', 'Download'],
+  backup: ['备份', 'Backup'], storageSettings: ['存储设置', 'Storage settings'],
 };
 export const tones = {
-  submitted: 'pending', assigned: 'allocated', inProgress: 'allocated', completed: 'available', approved: 'available',
-  rejected: 'hold', cancelled: 'hold', stored: 'available', expired: 'pending', deleted: 'hold', active: 'available', inactive: 'hold',
+  planned: 'allocated', processing: 'pending', submitted: 'pending', assigned: 'allocated', inProgress: 'allocated', completed: 'available', approved: 'available',
+  rejected: 'hold', cancelled: 'hold', stored: 'available', cleared: 'pending', deleted: 'hold', active: 'available', inactive: 'hold',
+  pending: 'pending', available: 'available', boxed: 'allocated', disposed: 'hold',
 };
 export const actionNames = {
   submit: ['提交', 'Submit'], complete: ['确认完成', 'Complete order'], recall: ['撤回到草稿', 'Recall to draft'],
@@ -89,7 +100,7 @@ export const sectionHead = (title, extra = '') => `<div class="sec-h"><h2>${esc(
 export const empty = (text, icon = 'box') => `<div class="card empty"><span class="tile">${ic(icon, 18)}</span><span>${esc(text)}</span></div>`;
 export const field = (name, key, attrs = '', value = '') => `<label class="field"><span class="lbl">${esc(name)}</span><input class="input" name="${key}" ${attrs} value="${esc(value)}"></label>`;
 export const notes = (value = '') => `<label class="field"><span class="lbl">${T('备注', 'Notes')}</span><textarea class="input" name="notes" maxlength="4000">${esc(value)}</textarea></label>`;
-const tip = (key, html) => `<button type="button" class="tip" aria-label="${T('说明', 'Details')}" aria-describedby="tip-${key}">${ic('info', 14)}<span class="tip-body" id="tip-${key}" role="tooltip">${html}</span></button>`;
+const tip = (key, html) => `<span class="tip" tabindex="0" role="button" aria-label="${T('说明', 'Details')}" aria-describedby="tip-${key}">${ic('info', 14)}<span class="tip-body" id="tip-${key}" role="tooltip">${html}</span></span>`;
 export function choose(name, key, choices, value, required = true, help = '') {
   const options = choices.map(([id, text]) => `<option value="${esc(id)}"${id === value ? ' selected' : ''}>${esc(text)}</option>`).join('');
   return `<label class="field"><span class="lbl">${esc(name)}${help ? tip(key, help) : ''}</span><select class="input" name="${key}" ${required ? 'required' : ''}>${options}</select></label>`;
@@ -105,7 +116,7 @@ export function table(cols, rows, emptyText = T('暂无记录。', 'No records y
   const headers = cols.map((col, index) => `<th scope="col"${cell(index)}>${typeof col === 'object' ? col.html : esc(col)}</th>`).join('');
   const body = rows.map((row) => {
     const cells = (row.cells ?? row).map((value, index) => `<td${cell(index)}>${value}</td>`).join('');
-    return `<tr${row.href ? ` class="tap" data-href="${esc(row.href)}"` : ''}${row.attrs ? ' ' + row.attrs : ''}>${cells}</tr>`;
+    return `<tr${row.href ? ` class="tap" data-href="${esc(row.href)}"` : ''}${row.attrs ? ' ' + row.attrs : ''}>${cells}</tr>${row.after ?? ''}`;
   }).join('');
   const footer = totals ? `<tfoot><tr><th scope="row">${totals[0]}</th>${totals.slice(1).map((value, i) => `<td${cell(i + 1)}>${value}</td>`).join('')}</tr></tfoot>` : '';
   return `<div class="tbl-wrap"><table class="tbl"><thead><tr>${headers}</tr></thead><tbody>${body}</tbody>${footer}</table></div>`;
@@ -113,32 +124,13 @@ export function table(cols, rows, emptyText = T('暂无记录。', 'No records y
 export const link = (url) => url && /^https?:\/\//i.test(url)
   ? `<a class="link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${ic('link', 13)}${T('打开参考', 'Open reference')}</a>` : '—';
 export const filterValues = (raw = '') => Object.fromEntries(new URLSearchParams(raw));
-export const noMatch = (key) => `<div class="card empty flat" data-filter-empty="${key}" hidden>${T('没有符合筛选条件的记录。', 'Nothing matches these filters.')}</div>`;
-export function filterToolbar({ target, values, fields, flags = [], scopes = [], placeholder, count = false }) {
-  const menuItem = (attrs, text, icon) => `<button class="mm-item" type="button" role="menuitem" ${attrs}><span class="fm-text">${esc(text)}</span>${ic(icon, 14)}</button>`;
-  const flagItem = ([key, name]) => `<label class="mm-item fm-flag" role="menuitemcheckbox" data-flag-label="${key}">
-    <input type="checkbox" data-filter-flag="${key}"${values[key] === 'yes' ? ' checked' : ''}><span class="fm-text">${esc(name)}</span></label>`;
-  const menu = `<div class="filter-menu" role="menu" hidden><div class="fm-panel" data-panel="root">
-    <span class="fm-head">${T('按字段筛选', 'Filter by field')}</span>${fields.map(([key, name]) => menuItem(`data-action="filter-open" data-key="${key}"`, name, 'chevR')).join('')}
-    ${flags.length ? '<div class="mm-sep"></div>' + flags.map(flagItem).join('') : ''}</div>` +
-    fields.map(([key, name, options]) => `<div class="fm-panel" data-panel="${key}" data-label="${esc(name)}" hidden>
-    <button class="mm-item fm-back" type="button" data-action="filter-open" data-key="root">${ic('chevL', 14)}<span class="fm-text">${esc(name)}</span></button><div class="mm-sep"></div>
-    <div class="fm-opts">${options.map(([value, text]) => menuItem(`data-action="filter-set" data-key="${key}" data-value="${esc(value)}"`, text, 'check')).join('')}</div></div>`).join('') + '</div>';
-  const fallback = scopes[0]?.[0] ?? '';
-  const scope = scopes.some(([value]) => value === values.scope) ? values.scope : fallback;
-  const seg = scopes.length ? `<div class="seg" role="group" aria-label="${T('范围', 'Scope')}">${scopes
-    .map(([value, text]) => `<button type="button" data-action="filter-set" data-key="scope" data-value="${value}">${esc(text)}</button>`).join('')}</div>` : '';
-  const keys = [...fields, ...flags].map(([key]) => key);
-  const hidden = [...keys.map((key) => [key, values[key] || '']), ...(scopes.length ? [['scope', scope]] : [])]
-    .map(([key, value]) => `<input type="hidden" name="${key}" value="${esc(value)}">`).join('');
-  return `<form class="filter-bar" data-form="list-filter" data-page="${target}" data-keys="${keys.join(',')}" data-scope="${fallback}"><div class="fb-row">
-    <label class="fb-search">${ic('search', 14)}<input class="input" type="search" name="q" maxlength="100" autocomplete="off"
-      placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}" value="${esc(values.q || '')}"></label>
-    <div class="fb-add"><button class="btn" type="button" data-action="filter-menu" aria-haspopup="menu" aria-expanded="false">${ic('sliders', 14)}${T('筛选', 'Filter')}<span class="fb-n" data-filter-n hidden></span></button>${menu}</div>
-    ${count ? '<span class="c3 t-sm fb-count" data-filter-count></span>' : ''}${seg}</div><div class="fb-chips" data-filter-chips hidden></div>${hidden}</form>`;
-}
-export const warehouse = (rows, actor) => choose(T('仓库', 'Warehouse'), 'warehouseId', [...(rows.length > 1 ? [['', T('请选择仓库', 'Select a warehouse')]] : []), ...rows.map((row) => [row.id, row.name])], rows.length === 1 ? rows[0].id : '');
+export const warehouse = (rows, actor, value = rows.length === 1 ? rows[0].id : '') => choose(T('仓库', 'Warehouse'), 'warehouseId', [...(rows.length > 1 ? [['', T('请选择仓库', 'Select a warehouse')]] : []), ...rows.map((row) => [row.id, row.name])], value);
 export const categoryName = (row) => (row.category || row.categoryZh) ? T(row.categoryZh || '待补中文名', row.category || 'English name pending') : '';
+// CAT-01: a category is kept in the address by its English label (or the Chinese one when there is no English label); 'none' means no category.
+export const categoryKey = (row = {}) => row.category || row.categoryZh || 'none';
+export const categoryChoices = (rows) => [...rows.reduce((found, row) => found.has(categoryKey(row)) ? found
+  : found.set(categoryKey(row), categoryKey(row) === 'none' ? T('未分类', 'Uncategorized') : categoryName(row)), new Map())]
+  .sort(([left], [right]) => (left === 'none') - (right === 'none') || left.localeCompare(right));
 export const product = (rows, value) => choose(T('产品', 'Product'), 'productId', rows.map((row) => [row.id, [row.code, categoryName(row)].filter(Boolean).join(' · ')]), value);
 export const currency = () => choose(T('币种', 'Currency'), 'currency', ['CAD', 'USD', 'CNY', 'USDT'].map((code) => [code, code]));
 export const quantity = (value = 1) => field(T('数量', 'Quantity'), 'quantity', 'type="number" min="1" max="100000" required inputmode="numeric"', value);
@@ -155,12 +147,6 @@ export const editButton = (dialog) => `<button class="icon-btn row-edit" type="b
 export const editDialog = (dialog, formKey, id, title, fields) => `<dialog class="modal" data-dialog="${esc(dialog)}">${form(formKey, `<h2>${esc(title)}</h2>${fields}
   <div class="form-foot"><button type="button" class="btn" data-action="close-dialog">${T('取消', 'Cancel')}</button>
   <button type="submit" class="btn primary">${T('保存', 'Save')}</button></div>`, `data-id="${esc(id)}"`)}</dialog>`;
-
-export function stockBar(parts) {
-  const total = parts.reduce((sum, [, value]) => sum + value, 0);
-  if (!total) return '<div class="stack-bar"></div>';
-  return `<div class="stack-bar">${parts.filter(([, value]) => value > 0).map(([tone, value]) => `<i class="bg-${tone}" data-w="${(value / total * 100).toFixed(2)}"></i>`).join('')}</div>`;
-}
 export function totals(rows) {
   const sum = (key) => rows.reduce((total, row) => total + row[key], 0);
   return { onHand: sum('onHand'), pending: sum('pending'), boxed: sum('boxed'), available: sum('available') };

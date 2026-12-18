@@ -29,7 +29,8 @@ Alternatives considered:
 
 ## Consequences
 
-- Column widths are saved per table in the browser's local storage.
+- Column widths and hidden columns are saved per table in the browser's
+  local storage.
 - A static hosting build (ADR-0001) must copy
   `dist/js/tabulator_esm.min.mjs` and `dist/css/tabulator.min.css` to
   `/vendor/tabulator/`.

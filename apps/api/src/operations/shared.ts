@@ -20,6 +20,9 @@ export async function getRecord(db: Database, actor: Actor, id: string) {
   if (!record || !visibleRecord(actor, record)) fail(404, 'Record not found');
   return record;
 }
+export function requirePartner(actor: Actor) {
+  if (isAdmin(actor)) fail(403, 'Act as the partner to manage outbound orders');
+}
 export function requireAdmin(actor: Actor) {
   if (!isAdmin(actor)) fail(403, 'Administrator access required');
 }

@@ -30,7 +30,6 @@
 | R13 | Product cost visibility | Not a v1 field; custom field visibility covers it. |
 | R14 | Status model | Physical and settlement status are separate. |
 | R15 | Phone login | Deferred. |
-| R16 | Edit lock | Dropped (2026-11-28): it had no business state. Record locks, field locks, required reasons and the audit log cover accidental changes. |
 | R17 | Partner custom fields | Own-warehouse scope; admins can globalize and lock fields; locked fields can be empty but not deleted. |
 | R18 | Reports and statistics | Deferred. |
 | R19 | Data copy | Superseded by R45 and R48. |
@@ -58,9 +57,9 @@
 | R41 | Dark mode | Yes: follow system or choose manually. |
 | R42 | Access from mainland China | Users in China use a VPN; direct access without one is not required. |
 | R43 | Sign-in method (v1) | Username + password verified against a salted backend hash. Admins create accounts and reset passwords. Email binding follows later (ADR-0004). |
-| R44 | Web address (v1) | Cloudflare's `workers.dev` address; a domain can be added later. |
-| R45 | External services | Reference documents use external links. Google Drive is the sole candidate for file storage in the v1 spike (ADR-0005). |
+| R44 | Web address (v1) | Cloudflare's `workers.dev` address; a domain can be added later. Updated 2026-12-17: a forwarding Worker on `workers.dev` in front of a Cloudflare Tunnel to the self-hosted server (ADR-0001). |
+| R45 | External services | Reference documents use external links. Attachments use local disk (ADR-0005); updated 2026-12-17: also on the self-hosted server, no R2. |
 | R46 | File scope | Outbound orders, tasks and requests. Super admins, admins and the task assignee or request submitter can see task or request files. |
-| R47 | Cleanup | Labels expire after 30 days and evidence after 365 days by default. The hourly job handles up to 10 files. Admins manage individual expiry and deletion. |
-| R48 | Backup | D1 Time Travel and daily owner-local SQL exports, keeping 30 copies. Restore tooling, a restore drill and file backups are deferred. |
+| R47 | Cleanup | Choose 90, 180 or 360 days. Labels default to 90 days and evidence to 360. The hourly job handles up to 10 files. Admins manage individual expiry and deletion. |
+| R48 | Backup | Local SQLite snapshots in `.file/db_cp/` (updated 2026-12-17: D1 Time Travel dropped with self-hosting, ADR-0001). Restore tooling, a restore drill and off-site copies are deferred. |
 | R49 | Prototype navigation | Device (desktop / mobile) is the first level and role (admin / partner) the second. The System Flow Overview is an admin entry. No side-by-side view. |

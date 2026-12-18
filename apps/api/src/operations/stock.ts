@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, inArray, notInArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne, notInArray, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { ApiEnv } from '../auth.ts';
-import { auditChange, isAdmin } from '../database.ts';
+import { auditChange, auditUpdate, isAdmin } from '../database.ts';
 import type { Actor, Database, Write } from '../database.ts';
 import { fail } from '../errors.ts';
 import { processing, products, receipts, records, stockLines, warehouses } from '../schema.ts';
@@ -12,6 +12,9 @@ import type { StockLine } from './shared.ts';
 import { countInput, importTime, quantityInput, requireAdmin, splitLine, warehouseFor } from './shared.ts';
 
 const offStock: StockLine['status'][] = ['shipped', 'disposed'];
+// INV-10: pending and available lines can be disposed and disposed lines restored, as a batch or unit by unit; boxed lines belong to an order.
+const disposable: StockLine['status'][] = ['pending', 'available'];
+const editableUnits: StockLine['status'][] = [...disposable, 'disposed'];
 
 const receiveInput = z.object({
   warehouseId: idInput, productId: idInput, quantity: quantityInput,
@@ -23,9 +26,14 @@ const processingInput = z.object({
   steps: z.array(z.enum(['inspect', 'accessories', 'label', 'package'])).min(1).max(4),
   importedAt: importInput,
 }).refine((input) => input.quantity + input.disposed > 0, 'Enter a quantity to process or dispose');
-const stockLineInput = z.object({ notes: optionalText(4000).optional(), multipleReturns: z.boolean().optional(), settled: z.boolean().optional() })
+const stockLineInput = z.object({
+  notes: optionalText(4000).optional(), multipleReturns: z.boolean().optional(), settled: z.boolean().optional(), status: z.enum(['disposed', 'available']).optional(),
+})
   .strict().refine((input) => Object.values(input).some((value) => value !== undefined), 'Nothing to change');
-const stockLineView = z.enum(['active', 'shipped', 'all']).default('active');
+const unitsInput = z.object({
+  units: z.array(z.object({ disposed: z.boolean(), multipleReturns: z.boolean(), notes: optionalText(4000) }).strict()).min(1).max(100000),
+}).strict();
+const stockLineView = z.enum(['active', 'shipped', 'disposed', 'all']).default('active');
 
 async function stockLineFor(db: Database, actor: Actor, id: string) {
   const line = await db.select().from(stockLines).where(eq(stockLines.id, id)).get();
@@ -38,19 +46,21 @@ export function createStockRoutes(db: Database, write: Write) {
   app.get('/inventory', async (context) => {
     const actor = context.get('actor');
     if (!isAdmin(actor) && !actor.warehouseIds.length) return context.json([]);
-    const total = (status?: StockLine['status']) => sql<number>`coalesce(sum(case when ${status ? sql`${stockLines.status} = ${status}` : sql`1`} then ${stockLines.quantity} end), 0)`.mapWith(Number);
+    const total = (status?: StockLine['status']) => sql<number>`coalesce(sum(case when ${status ? sql`${stockLines.status} = ${status}` : sql`${stockLines.status} <> 'disposed'`} then ${stockLines.quantity} end), 0)`.mapWith(Number);
     return context.json(await db.select({
       warehouseId: stockLines.warehouseId, warehouse: warehouses.name, productId: stockLines.productId, code: products.code, category: products.category, categoryZh: products.categoryZh,
-      onHand: total(), pending: total('pending'), available: total('available'), boxed: total('boxed'),
+      onHand: total(), pending: total('pending'), available: total('available'), boxed: total('boxed'), disposed: total('disposed'),
     }).from(stockLines).innerJoin(products, eq(stockLines.productId, products.id)).innerJoin(warehouses, eq(stockLines.warehouseId, warehouses.id))
-      .where(and(notInArray(stockLines.status, offStock), isAdmin(actor) ? undefined : inArray(stockLines.warehouseId, actor.warehouseIds)))
+      .where(and(ne(stockLines.status, 'shipped'), isAdmin(actor) ? undefined : inArray(stockLines.warehouseId, actor.warehouseIds)))
       .groupBy(stockLines.warehouseId, stockLines.productId).orderBy(warehouses.name, products.code));
   });
   app.get('/stock-lines', async (context) => {
     const actor = context.get('actor');
     if (!isAdmin(actor) && !actor.warehouseIds.length) return context.json([]);
+    const warehouseId = idInput.optional().parse(context.req.query('warehouseId'));
+    if (warehouseId) await warehouseFor(db, actor, warehouseId);
     const view = stockLineView.parse(context.req.query('view'));
-    const status = view === 'all' ? undefined : view === 'shipped' ? eq(stockLines.status, 'shipped') : notInArray(stockLines.status, offStock);
+    const status = view === 'all' ? undefined : view === 'active' ? notInArray(stockLines.status, offStock) : eq(stockLines.status, view);
     return context.json(await db.select({
       id: stockLines.id, warehouseId: stockLines.warehouseId, warehouse: warehouses.name, productId: stockLines.productId, code: products.code,
       category: products.category, categoryZh: products.categoryZh, receiptId: stockLines.receiptId, recordId: stockLines.recordId, record: records.title,
@@ -58,7 +68,8 @@ export function createStockRoutes(db: Database, write: Write) {
       notes: stockLines.notes, createdAt: stockLines.createdAt,
     }).from(stockLines).innerJoin(products, eq(stockLines.productId, products.id)).innerJoin(warehouses, eq(stockLines.warehouseId, warehouses.id))
       .leftJoin(records, eq(stockLines.recordId, records.id))
-      .where(and(status, isAdmin(actor) ? undefined : inArray(stockLines.warehouseId, actor.warehouseIds)))
+      .where(and(status, warehouseId ? eq(stockLines.warehouseId, warehouseId) : undefined,
+        isAdmin(actor) ? undefined : inArray(stockLines.warehouseId, actor.warehouseIds)))
       .orderBy(warehouses.name, products.code, asc(stockLines.createdAt), asc(stockLines.id)));
   });
   app.patch('/stock-lines/:id', async (context) => {
@@ -67,21 +78,60 @@ export function createStockRoutes(db: Database, write: Write) {
     if (input.settled !== undefined) requireAdmin(actor);
     await write(async () => {
       const line = await stockLineFor(db, actor, context.req.param('id'));
-      const from: Record<string, unknown> = {};
+      if (input.status === 'disposed' && !disposable.includes(line.status)) fail(409, 'Only pending or available stock can be disposed');
+      if (input.status === 'available' && line.status !== 'disposed') fail(409, 'Only disposed stock can be restored');
       const to: Record<string, unknown> = {};
-      for (const key of ['notes', 'multipleReturns', 'settled'] as const) {
-        if (input[key] !== undefined && input[key] !== line[key]) {
-          from[key] = line[key];
-          to[key] = input[key];
-        }
+      for (const key of ['notes', 'multipleReturns', 'settled', 'status'] as const) {
+        if (input[key] !== undefined && input[key] !== line[key]) to[key] = input[key];
       }
       if (!Object.keys(to).length) return;
       await db.batch([
         db.update(stockLines).set(to).where(eq(stockLines.id, line.id)),
-        auditChange(db, actor, 'stockLine', line.id, 'edit', { from, to }),
+        auditUpdate(db, actor, 'stockLine', line.id, 'edit', line, to),
       ]);
     });
     return context.json({ ok: true });
+  });
+  // INV-10: one entry per unit; units that differ from the line move to new lines, one per distinct combination.
+  app.post('/stock-lines/:id/units', async (context) => {
+    const actor = context.get('actor');
+    const input = await body(context, unitsInput);
+    const created = await write(async () => {
+      const line = await stockLineFor(db, actor, context.req.param('id'));
+      if (!editableUnits.includes(line.status)) fail(409, 'Only pending, available or disposed stock can be edited unit by unit');
+      if (input.units.length !== line.quantity) fail(409, 'The stock line has changed; reload and try again');
+      const undisposed = line.status === 'disposed' ? 'available' : line.status;
+      type Part = Pick<StockLine, 'status' | 'multipleReturns' | 'notes' | 'quantity'>;
+      const parts = new Map<string, Part>();
+      for (const unit of input.units) {
+        const values = { status: unit.disposed ? 'disposed' as const : undisposed, multipleReturns: unit.multipleReturns, notes: unit.notes };
+        const key = JSON.stringify(values);
+        const part = parts.get(key);
+        if (part) part.quantity += 1;
+        else parts.set(key, { ...values, quantity: 1 });
+      }
+      const list = [...parts.values()];
+      const unchanged = (part: Part) => part.status === line.status && part.multipleReturns === line.multipleReturns && part.notes === (line.notes ?? '');
+      const kept = list.find(unchanged) ?? list[0];
+      const to: Record<string, unknown> = {};
+      for (const key of ['quantity', 'status', 'multipleReturns', 'notes'] as const) {
+        if (kept[key] !== (key === 'notes' ? line.notes ?? '' : line[key])) to[key] = kept[key];
+      }
+      const statements = [];
+      const ids: string[] = [];
+      if (Object.keys(to).length) {
+        statements.push(db.update(stockLines).set(to).where(eq(stockLines.id, line.id)), auditUpdate(db, actor, 'stockLine', line.id, 'edit', line, to));
+      }
+      for (const part of list.filter((item) => item !== kept)) {
+        const id = randomUUID();
+        ids.push(id);
+        statements.push(db.insert(stockLines).values({ ...line, ...part, id }), auditChange(db, actor, 'stockLine', id, 'split', { splitFrom: line.id, ...part }));
+      }
+      const [first, ...rest] = statements;
+      if (first) await db.batch([first, ...rest]);
+      return ids;
+    });
+    return context.json({ ok: true, created });
   });
   app.get('/receipts', async (context) => {
     const actor = context.get('actor');

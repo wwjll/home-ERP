@@ -2,6 +2,10 @@
 
 - Status: **Accepted**
 - Date: 2026-12-03
+- Updated: 2026-12-17 (local file storage, R2, D1 recovery; storage caps replace retention, scheduled backups)
+- Updated: 2026-12-17 (self-hosted, ADR-0001: attachments and snapshots stay
+  on the server's disk; R2, D1 Time Travel and Cron exports dropped; off-site
+  copies deferred to `docs/TODO.md`)
 
 ## Decision
 
@@ -10,69 +14,79 @@ and tasks use external link cards for references. AI-recognition photos are tran
 
 ### Storage and Access
 
-`FileStore` exposes `put`, `get` and `delete`. Google Drive (`gdrive`) is the
-only v1 adapter candidate and requires a successful spike. Use a private folder
-and serve files through the Worker after checking ERP permissions.
+The local server uses `FileStore` to put, get and delete private attachments.
+Use `.file/attachments/test/` and `.file/attachments/real/` for the two data
+sets. Files are named by UUID. Keep `.file/` outside version control and the
+web root. The database stores metadata and a storage key. The deployed
+server keeps the same disk layout. Only the backend reads or writes objects
+after authorization.
 
 Outbound orders, tasks and requests can have attachments. Only users with record
 edit access can upload. Super admins and admins can see all files. Partners
 see outbound files for their own warehouse, task files when assigned to the task
 and request files when they submitted the request. Partners can delete their own
-uploads while the record is open. Admins can delete any file and edit expiry.
+uploads while the record is open. Admins can delete any file.
 
-Store metadata in D1 `files`: `id`, `entity`, `rec`, `category`, `name`,
+Store metadata in the `files` table: `id`, `entity`, `rec`, `category`, `name`,
 `content_type`, `size`, `storage_key`, `uploaded_by`, `uploaded_at`,
-`expires_at` (null for permanent), `state` (`stored`, `expired`, `deleted`),
-`deleted_by` and `deleted_at`. The active file limit is 10 per record.
+`state` (`stored`, `cleared`, `deleted`), `deleted_by` and `deleted_at`.
+The active file limit is 10 per record.
 Accept images and PDFs up to 10 MB. Resize phone images to JPEG with a longest
 edge of at most 2000 px. Uploads are online-only and independent of record save.
 
 - `POST /api/files` accepts multipart. Authorize and validate, put the object,
   then insert the metadata and audit entry in one `db.batch()`. Recheck the
-  active file limit atomically. If D1 fails, attempt to remove the uploaded object.
+  active file limit atomically. If the database write fails, attempt to remove
+  the uploaded object.
 - `GET /api/files/:id` checks permission and streams stored files with
   `Cache-Control: private`.
-- `PATCH /api/files/:id` lets an admin change the expiry or make a file permanent.
 - `DELETE /api/files/:id` checks the actor and record state, removes the object
   and records deletion metadata and an audit entry.
 
 ### Cleanup
 
-Default retention from upload is 30 days for labels and 365 days for evidence.
-Administrators can change the defaults for new uploads and edit individual expiry.
-
-An hourly Cron run selects up to 10 due files to stay within the free plan's
-50-subrequest budget. Delete the object first, then update the row to `expired`
-and write a `system` audit entry in one batch. Treat a missing object as already
-removed so a retry can complete. Display **File expired** in record details.
-
-**Settings · Files** shows live usage, filters by category, state, expiry within
-seven days and record, bulk deletion, and per-file expiry and permanence controls.
+Changed 2026-12-17: files have no expiry. One storage cap covers all stored
+attachments of a data set (500 MB, 1 GB, 2 GB, 5 GB or none; default 1 GB),
+kept in `settings` as `fileCapMb` (0 means no limit). After an upload, while
+the stored total is over the cap, the oldest stored upload other than the new
+one is cleared: delete the object first, then set the row to `cleared` and
+write a `system` `clear` audit entry with `reason: 'cap'` in one batch. Treat a
+missing object as already removed. Box labels keep pointing at a cleared file,
+so record details show **File cleared**. Lowering the cap previews the files
+that would go and clears them after confirmation. Migration 0015 turns
+`expired` rows into `cleared`, drops `expires_at` and the retention settings.
 
 ### Backups
 
-Keep seven days of D1 Time Travel history on the Workers Free plan. A daily Windows
-Task Scheduler job calls `wsl … npm run backup` on the owner's computer and runs
-`wrangler d1 export` for the remote database. Store timestamped SQL files in
-`~/home-ERP-backups/`, outside the repo, readable only by the owner. After a
-successful export, keep the latest 30 copies. There is no backup on days when
-the computer is off. Validate export and rotation before go-live.
+`VACUUM INTO` writes an owner-only SQLite snapshot of the data set in
+use to `.file/db_cp/home-erp-<data set>-<UTC time>.sqlite`. Snapshots contain
+account hashes and attachment metadata, not attachment bytes. The server
+checks every minute; `settings` holds `backupEvery` (0 on change, 1 daily,
+7 weekly; default daily) and `backupCapMb` (100, 500, 1024 or 0 for none;
+default 500). The last change is the newest audit entry other than `actAs`,
+`stopActing` and entity `backup`. On change backs up once that change is ten
+minutes old and newer than the last backup. Daily and weekly back up when the
+last backup predates the latest 03:00 (Sunday 03:00 for weekly) and something
+changed since. After each backup, backups beyond the cap are deleted oldest
+first, always keeping the newest. `npm run backup` takes one at once under
+the same cap.
 
-SQL exports contain password hashes and attachment metadata. Uploaded objects,
-restore tooling and restore drills are deferred. [Cloudflare backup documentation](https://developers.cloudflare.com/d1/reference/time-travel/)
+`GET /api/backups` lists the snapshots. `GET /api/backups/:name` gives admins
+the `.sqlite` file and a partner a JSON export of their own rows read from
+that snapshot (BKP-05). `POST /api/backups` backs up now (admins).
+`GET /api/storage-settings` and `PATCH /api/storage-settings` read and save the
+three settings; a PATCH that would clear files or delete backups returns the
+counts and sizes without saving unless it carries `confirm: true`.
 
-### Google Drive Spike
+The deployed server runs the same scheduler, so these rules apply there
+unchanged. Snapshots and attachments then sit on one machine. Off-site
+copies of both are deferred (`docs/TODO.md`). Rehearse restoring a snapshot
+and the attachment folder on a spare copy before go-live.
 
-1. Create a Google Cloud project, enable Drive API and create a web OAuth client.
-2. Set consent to External and In production, requesting only `drive.file`.
-3. Run a one-off local OAuth authorization with offline access to obtain the
-   owner's refresh token. Ensure the app can access the configured private folder
-   with this scope, for example by creating the folder through the app.
-4. Set `GDRIVE_CLIENT_ID`, `GDRIVE_CLIENT_SECRET`, `GDRIVE_REFRESH_TOKEN` and
-   `GDRIVE_FOLDER_ID` as Wrangler secrets.
-5. Upload, download and delete a 5 MB PDF and a phone photo through the Worker
-   from Canada and China over VPN. Check for CPU-limit error 1102 and repeat an
-   upload after eight days to validate token longevity. A failed criterion blocks
-   adoption pending review.
+### Deployment checks
 
-[Drive scope documentation](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) · [OAuth refresh token documentation](https://developers.google.com/identity/protocols/oauth2#expiration)
+Through the public address (Worker and tunnel, ADR-0001), verify upload,
+preview, download, replacement, cap clearing and deletion with a phone photo
+and a 5 MB PDF. Check both admin roles and confirm that an unrelated partner
+cannot access the files. After copying `.file/attachments/real/`, open a few
+existing labels to confirm the storage keys still resolve.

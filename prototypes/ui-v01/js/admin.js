@@ -632,9 +632,10 @@
       (!form.state || form.state === file.state) &&
       (!form.record || form.record === `${file.entity}/${file.rec}`) &&
       (!form.due || (file.state === 'stored' && file.expires_at != null && file.expires_at >= now && file.expires_at <= now + 7 * S.DAY)));
+    const periods = [90, 180, 360].map(days => [days, T(`${days} 天`, `${days} days`)]);
     const retention = `<div class="split">
-      ${App.field(T('标签保留天数', 'Label retention (days)'), App.input('fileRetention.label', { num: true }))}
-      ${App.field(T('凭证保留天数', 'Evidence retention (days)'), App.input('fileRetention.evidence', { num: true }))}
+      ${App.field(T('面单保留期', 'Label retention'), App.input('fileRetention.label', { num: true, options: periods }))}
+      ${App.field(T('凭证保留期', 'Evidence retention'), App.input('fileRetention.evidence', { num: true, options: periods }))}
       </div>${App.gbtn(DEV, T('保存默认设置', 'Save defaults'), 'd_fileDefaults', '', 'soft sm')}`;
     const options = (entries) => [['', T('全部', 'All')], ...entries];
     const filters = `<div class="split">

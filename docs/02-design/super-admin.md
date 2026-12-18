@@ -42,8 +42,13 @@ records or moved them forward through their lifecycle:
    or created from the UI.
 5. **Admins never own a warehouse** (2026-12-08). The dual role (old PTN-03)
    is gone; partner work is done by acting as the partner, entered from
-   the **Act as a partner** tab of **Accounts**. Admins have no outbound order operations of their own besides
-   review (OUT-07).
+   the **Act as a partner** tab of **Accounts**. Admins and the super admin
+   create and edit shipping plans and arrange shipment batches only while
+   acting as the partner. Completing boxes and returning completed boxes
+   happen in their own name (OUT-07, confirmed 2026-12-11).
+6. **Audit log is super admin only** (2026-12-11). The `audit.read`
+   capability belongs to the super admin alone; the Audit log page and the
+   record change history follow it (AUD-03).
 
 ## 3. Principles
 
@@ -86,8 +91,11 @@ CF-02 to CF-12; admins and the super admin share those rights.
 
 ### 4.2 Screens
 
-- **Administration → Database tables** (`#database`, SUP-07) opens the
-  stock lines table. The table selector uses the SQLite names. Selecting a
+- **Administration → Database** (`#database`, SUP-07; menu name
+  shortened from "Database tables" / 数据库表 to Database / 数据库 on 2026-12-15) opens the
+  stock lines table. In Chinese the table selector shows
+  `<Chinese name>（<SQLite name>）`, for example `库存明细（stock_lines）`;
+  in English it shows the SQLite name only. Selecting a
   table or changing pages updates the address so the view can be reopened.
   Each page shows the total row count and up to 50 rows in a data grid
   (ADR-0007). The grid has a fixed header and a frozen row-number column.
@@ -96,7 +104,25 @@ CF-02 to CF-12; admins and the super admin share those rights.
   table. Dragging the bottom border of a row changes its height, and a row
   made taller wraps its text. Cells show values on one line, and NULL and
   empty strings are dimmed. Clicking a cell shows its full value under the
-  grid, with JSON indented. Empty tables still show their columns. Password
+  grid, with JSON indented. Empty tables still show their columns.
+  Every cell shows the value exactly as stored in the database, foreign
+  keys included, with no added names, name columns or links (decided
+  2026-12-15). The grid is as tall and as wide as its content and has no
+  scrollbars of its own; the page area scrolls in both directions, so the
+  vertical scrollbar sits at its far right and the horizontal one along
+  its bottom, outside the grid. Both are 10px wide and hidden by default:
+  the vertical one appears while the pointer is within 14px of the page
+  area's right edge, the horizontal one within 14px of its bottom edge,
+  and a scrollbar being dragged stays visible until the button is
+  released. The column header sticks to the top of the page area and the
+  row-number column to its left edge while scrolling. Unlike other pages,
+  the content is not limited to a centred 1200px column: it starts 8px
+  from the page area's left edge and uses the full width (decided
+  2026-12-16). A row's own `id` column is
+  hidden by default, because the other columns already name the row. A
+  **Columns** menu above the grid hides or shows each column; the browser
+  remembers the choice per table together with the widths, and the
+  database itself is unchanged. Password
   and session token hashes and private file storage keys are excluded from
   the query. The viewer reads the application schema and the current
   database.
@@ -113,7 +139,9 @@ CF-02 to CF-12; admins and the super admin share those rights.
   | `users` | `alias`, `active` (not on the super admin row) | `PATCH /people/:id` |
   | `stock_lines` | `notes`, `settled`, `multiple_returns` | `PATCH /stock-lines/:id` |
   | `order_field_values` | `value` (empty removes the value) | `PUT /records/:id/fields` |
-  | `settings` | `value` of `label` and `evidence` | `PATCH /file-settings` |
+
+  The `settings` table is read-only here since 2026-12-17; the storage caps
+  and backup frequency are set on Files · Backup, which confirms deletions.
 
   After a save the grid reloads the current page, so derived and normalized
   values show at once. A rejected edit restores the old value and shows the

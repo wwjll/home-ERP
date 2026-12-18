@@ -2,6 +2,7 @@
 
 - Status: **Accepted**
 - Date: 2026-12-03
+- Updated: 2026-12-17 (deployment and the new frontend workspace)
 
 ## Decision
 
@@ -21,6 +22,19 @@ processing pending stock, outbound orders, outbound custom fields, fixed-reward
 tasks, request review, settlement lines, attachments and an audit view.
 Stock quantities are grouped by warehouse and product. It runs on loopback by
 default. Attachments use `FileStore` with a
-private disk adapter for local use and an opt-in Google Drive adapter.
-The application uses the same API and permissions with either adapter. The
+private disk adapter under `.file/`, locally and on the deployed server. The
 owner can export an SQLite snapshot without exporting attachment objects.
+
+## Deployment (2026-12-17)
+
+The deployed server is this same process on the owner's machine (ADR-0001).
+It stays on loopback; `cloudflared` is the only way in, and no reverse proxy
+such as Caddy is used.
+
+## New frontend workspace (2026-12-17)
+
+The React frontend is built in `online/fe` and served by `apps/api` under
+`/online` next to the legacy `apps/web` (`docs/04-migration/02-proposal.md`).
+Root `workspaces` add `online/*`. Once the new frontend has replaced the
+legacy one, `apps/api` moves to `online/be` and `apps/web` is removed. Only
+one backend ever writes to a data set's SQLite file.

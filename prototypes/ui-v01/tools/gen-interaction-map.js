@@ -66,7 +66,7 @@ function lifeSection(key, m) {
   lines.push('```mermaid', 'stateDiagram-v2', '  direction LR');
   Object.entries(states).forEach(([id, st]) => lines.push(`  state "${clean(en(st.label))}" as ${sid(id)}`));
   m.transitions.forEach((tr) => {
-    const label = `${clean(tr.event)}${tr.lock ? ' (lock)' : ''}`;
+    const label = clean(tr.event);
     M.fromList(tr).forEach((from) => {
       const src = from === '[*]' ? '[*]' : sid(from);
       lines.push(`  ${src} --> ${tr.to === '[*]' ? '[*]' : sid(tr.to)} : ${label}`);
@@ -76,11 +76,11 @@ function lifeSection(key, m) {
     if (st.final) lines.push(`  ${sid(id)} --> [*]`);
   });
   lines.push('```', '');
-  lines.push('| # | From | Event | To | Actor | Lock | Reason | Label (en / zh) | Req | UI |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+  lines.push('| # | From | Event | To | Actor | Reason | Label (en / zh) | Req | UI |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- |');
   m.transitions.forEach((tr, i) => {
     const from = M.fromList(tr).map((f) => (f === '[*]' ? '(new)' : `\`${f}\``)).join(', ');
     const label = both(tr.label) + (tr.note ? ` — ${en(tr.note)}` : '');
-    lines.push(`| ${i + 1} | ${from} | \`${tr.event}\` | \`${tr.to}\` | ${ACTOR_EN(tr.actor)} | ${tr.lock ? 'yes' : ''} | ${tr.reason ? 'required' : ''} | ${cell(label)} | ${cell(tr.req)} | ${tr.ui ? `\`${tr.ui}\`` : ''} |`);
+    lines.push(`| ${i + 1} | ${from} | \`${tr.event}\` | \`${tr.to}\` | ${ACTOR_EN(tr.actor)} | ${tr.reason ? 'required' : ''} | ${cell(label)} | ${cell(tr.req)} | ${tr.ui ? `\`${tr.ui}\`` : ''} |`);
   });
   lines.push('');
   return lines.join('\n');
@@ -94,16 +94,16 @@ function build() {
   out.push('## Purpose', '');
   out.push('Use this document as the design reference for screen flows and business state changes. Update the model when screens, permissions, or business flows change. It is used to:', '');
   out.push('- check that each module has its basic interactions (nothing missing, no dead ends);');
-  out.push('- review who may trigger each change, which changes need the edit lock, and which need a reason;');
+  out.push('- review who may trigger each change and which changes need a reason;');
   out.push('- derive API and MCP actions, permission checks, and tests from business transitions;');
   out.push('- review the sequence and sample states in the optional System Flow Overview in the prototype admin sidebar.', '');
-  out.push('Local view mode and its timeout are client-side interaction rules. They have no business lifecycle, audit, or coverage records. Finalized-record locks are separate and remain part of the business model.', '');
+  out.push('Finalized-record locks are part of the business model.', '');
   out.push('## Counts', '');
   out.push('| Item | Count |', '| --- | --- |');
   out.push(`| Record lifecycles (state machines) | ${c.machines} |`, `| State transitions | ${c.transitions} |`, `| Screens | ${c.nodes} |`, `| Screen navigations | ${c.edges} |`, '');
   out.push('## How to read it', '');
   out.push('- **Screen flows**: boxes are screens; rounded pills are tabs; rounded boxes are bottom sheets or drawers; hexagons are modals; double boxes are screens of the other role (dual-role switch). Dashed arrows are secondary entries.');
-  out.push('- **Lifecycles**: boxes are states; `[*]` on the left is creation, `[*]` on the right marks a final state. `(lock)` means the device must be unlocked from view mode first.');
+  out.push('- **Lifecycles**: boxes are states; `[*]` on the left is creation, `[*]` on the right marks a final state.');
   out.push('- **Actor**: who may trigger the transition. *System* means it happens automatically as a side effect of another action.');
   out.push('- **Reason = required**: the action asks for a written reason, which goes into the audit log.');
   out.push('- **UI**: where the transition is triggered in the prototype (`role.screen`).', '');

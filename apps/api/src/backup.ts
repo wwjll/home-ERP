@@ -1,23 +1,19 @@
-import { mkdir, readdir, rename, unlink } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { configureBackups, pruneBackups } from './backups.ts';
 import { dataDirectory, openDatabase } from './database.ts';
+import { readStorageSettings } from './storage-settings.ts';
 
+// BKP-02: `npm run backup` takes one snapshot of the data set in DATA_DIR at once, under the same storage cap as the server.
 process.umask(0o077);
-const directory = resolve(process.env.BACKUP_DIR || join(homedir(), 'home-ERP-backups'));
-await mkdir(directory, { recursive: true, mode: 0o700 });
-const timestamp = new Date().toISOString().replaceAll(':', '-');
-const target = join(directory, 'home-erp-' + timestamp + '.sqlite');
-const temporary = join(directory, '.home-erp-' + randomUUID() + '.tmp');
-const { client } = await openDatabase(dataDirectory());
+const source = dataDirectory();
+if (!existsSync(join(source, 'home-erp.sqlite'))) throw new Error('No database to back up in ' + source);
+const { db, client } = await openDatabase(source);
 try {
-  await client.execute({ sql: 'VACUUM INTO ?', args: [temporary] });
-  await rename(temporary, target);
-  const backups = (await readdir(directory)).filter((name) => /^home-erp-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.\d{3}Z\.sqlite$/.test(name)).sort().reverse();
-  for (const expired of backups.slice(30)) await unlink(join(directory, expired));
-  console.log(target);
+  const store = configureBackups(client, source);
+  const backup = await store.take();
+  await pruneBackups(db, store, (await readStorageSettings(db)).backupCapMb);
+  console.log(store.path(backup.name));
 } finally {
   client.close();
-  await unlink(temporary).catch(() => {});
 }

@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 
 export const users = sqliteTable('users', {
   id: text().primaryKey(),
@@ -12,6 +13,28 @@ export const users = sqliteTable('users', {
   lockedUntil: integer('locked_until'),
   language: text({ enum: ['en', 'zh'] }),
   theme: text({ enum: ['system', 'light', 'dark'] }).notNull().default('system'),
+  // INV-09: the warehouse the inventory page opens with.
+  defaultWarehouseId: text('default_warehouse_id').references((): AnySQLiteColumn => warehouses.id, { onDelete: 'set null' }),
+  // AUTH-11: the verified sign-in email, stored in lower case.
+  email: text(),
+}, (table) => [uniqueIndex('users_email').on(table.email)]);
+
+// AUTH-11, AUTH-12 (ADR-0011): one pending verification link per user; only the token's hash is kept.
+export const emailLinks = sqliteTable('email_links', {
+  tokenHash: text('token_hash').primaryKey(),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  email: text().notNull(),
+  createdAt: integer('created_at').notNull(),
+  expiresAt: integer('expires_at').notNull(),
+}, (table) => [index('email_links_user').on(table.userId)]);
+
+// AUTH-13, AUTH-14 (ADR-0011): the current sign-in code of a user, hashed.
+export const emailCodes = sqliteTable('email_codes', {
+  userId: text('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  codeHash: text('code_hash').notNull(),
+  sentAt: integer('sent_at').notNull(),
+  expiresAt: integer('expires_at').notNull(),
+  attempts: integer().notNull().default(0),
 });
 
 export const sessions = sqliteTable('sessions', {
@@ -42,7 +65,6 @@ export const products = sqliteTable('products', {
   category: text().notNull().default(''),
   categoryZh: text('category_zh').notNull().default(''),
   createdAt: integer('created_at').notNull().default(0),
-  imported: integer({ mode: 'boolean' }).notNull().default(false),
 });
 
 export const receipts = sqliteTable('receipts', {
@@ -74,9 +96,18 @@ export const processing = sqliteTable('stock_processing', {
 export type OrderLine = { productId: string; quantity: number };
 export type Box = { items: OrderLine[]; sizeCm: string; weightKg?: number; label?: string };
 export type RecordKind = 'outboundOrder' | 'task' | 'request';
+export type PackedBox = Box & { id: string; stockLineIds: string[] };
+export type ShipmentBatch = {
+  id: string; name: string; date?: string; createdAt?: number; inboundNumber?: string;
+  boxes: (Box & { id: string; status: 'processing' | 'completed' | 'returned' })[];
+};
+export type ShippingPlan = {
+  destination: string; tracking: string; items: OrderLine[]; boxes: PackedBox[]; batches: ShipmentBatch[];
+};
 export type RecordDetails =
-  | { destination: string; tracking: string; items: OrderLine[]; boxes?: Box[] }
-  | { due?: string; referenceUrl?: string; result?: string; rewardCents: number; currency: string }
+  | ShippingPlan
+  | { destination: string; tracking: string; items: OrderLine[]; boxes?: Box[]; inboundNumber?: string }
+  | { due?: string; referenceUrl?: string; result?: string; rewardCents: number; currency: string; stockLineIds?: string[] }
   | { category: 'reimbursement' | 'workClaim'; requestedCents: number; currency: string; date: string; approvedCents?: number };
 
 export const records = sqliteTable('records', {
@@ -152,16 +183,17 @@ export const files = sqliteTable('files', {
   storageKey: text('storage_key').notNull(),
   uploadedBy: text('uploaded_by').notNull().references(() => users.id),
   uploadedAt: integer('uploaded_at').notNull(),
-  expiresAt: integer('expires_at'),
-  state: text({ enum: ['stored', 'expired', 'deleted'] }).notNull(),
+  // FILE-02, FILE-07: `cleared` means removed by the storage cap.
+  state: text({ enum: ['stored', 'cleared', 'deleted'] }).notNull(),
   deletedBy: text('deleted_by').references(() => users.id),
   deletedAt: integer('deleted_at'),
 }, (table) => [
   index('files_record').on(table.rec, table.state),
-  index('files_due').on(table.state, table.expiresAt),
+  index('files_stored').on(table.state, table.uploadedAt),
   check('file_size', sql`${table.size} > 0 AND ${table.size} <= 10485760`),
 ]);
 
+// FILE-02, BKP-02, BKP-04: `fileCapMb`, `backupCapMb` (0 = no limit) and `backupEvery` (0 on change, 1 daily, 7 weekly).
 export const settings = sqliteTable('settings', {
   key: text().primaryKey(),
   value: integer().notNull(),

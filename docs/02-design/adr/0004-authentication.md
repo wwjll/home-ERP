@@ -3,6 +3,8 @@
 - Status: **Accepted**
 - Date: 2026-12-02
 - Updated: 2026-12-03 (backend password hashing)
+- Updated: 2026-12-17 (self-hosted on Node, ADR-0001: no Worker CPU check;
+  Codex OAuth deferred with MCP)
 
 ## Context
 
@@ -10,14 +12,15 @@
   created by admins (AUTH-02).
 - Users in mainland China use a VPN (NFR-01), so Google and `workers.dev`
   are reachable, but nobody wants to depend on them for sign-in.
-- The app starts on the free `*.workers.dev` address without a domain
+- The app is reached on a free `*.workers.dev` address without a domain
   (ADR-0001). Sending email reliably to Gmail and QQ Mail needs either a
   verified sending domain or a mailbox account used as a relay.
 - The PWA is installed on iPhone home screens. Sign-in flows that leave the
   app (OAuth redirects, links in emails) may finish in Safari instead of the
   installed app.
 - Codex connects through OAuth on behalf of a user (AUTH-03), so it needs a
-  sign-in page of our own.
+  sign-in page of our own. MCP, and with it this OAuth flow, is deferred
+  until the frontend migration is done (`docs/04-migration/02-proposal.md`).
 - The owner wants the simplest workable sign-in for v1.
 
 ## Decision
@@ -33,7 +36,6 @@
    KDF and a unique random salt for every password. Store only the encoded hash
    with its algorithm, version and cost parameters. Apply the same rules when
    provisioning the first admin, creating accounts and changing or resetting passwords.
-   Verify the KDF and cost on the deployed Worker under the sign-in CPU budget.
    Passwords and hashes stay out of API responses, MCP, audit logs and user-facing
    exports. Full SQL backups contain hashes and must be owner-readable only.
    Offer a generated password and discourage password reuse (AUTH-07).
@@ -46,7 +48,7 @@
    `Secure`, `SameSite=Lax` cookie; the server keeps one session row per
    device, so sessions can be listed and revoked (AUTH-04, AUTH-05).
 7. **Codex**: the OAuth authorization page uses the same username and
-   password sign-in (AUTH-03).
+   password sign-in (AUTH-03). Deferred with MCP.
 8. **First admin**: created when the system is deployed, by a one-off command
    the owner runs. The script prompts for the credentials, hashes the password
    before creating the row and avoids putting the password in shell arguments. The web app
@@ -72,3 +74,5 @@
 - Forgotten passwords need an admin.
 - Adding email later (one-time codes and self-service recovery) does not
   change existing accounts; users add an email address to their account.
+- Update 2026-12-16: email binding, code sign-in and password recovery were
+  added (AUTH-11 to AUTH-15, ADR-0011). Password sign-in is unchanged.

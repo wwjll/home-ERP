@@ -79,7 +79,7 @@
       sessions: [],
       ai: [],
       files: [],
-      fileDefaults: { label: 30, evidence: 365 },
+      fileDefaults: { label: 90, evidence: 360 },
       sim: { offline: false },
       outbox: [],
       applied: [],
@@ -224,7 +224,7 @@
 
   function migrateFiles(db) {
     db.files = sampleFiles(db, now());
-    db.fileDefaults = { label: 30, evidence: 365 };
+    db.fileDefaults = { label: 90, evidence: 360 };
     db.sim = { offline: Boolean(db.sim.offline) };
     delete db.mirror;
     db.messages = db.messages.filter((message) => message.link?.type !== 'mirror');
@@ -267,15 +267,6 @@
           DB = parsed;
           if (parsed.version === 2) {
             migrateFiles(parsed);
-            save();
-          }
-          if (Object.hasOwn(parsed, 'devices')) {
-            delete parsed.devices;
-            for (const key of Object.keys(parsed.cover.tr)) {
-              if (key.startsWith('editLock#')) delete parsed.cover.tr[key];
-            }
-            parsed.trace = parsed.trace.filter((entry) => entry.machine !== 'editLock');
-            parsed.unmapped = parsed.unmapped.filter((entry) => entry.machine !== 'editLock');
             save();
           }
           if (parsed.fields.some((x) => x.id === 'f3' && x.label && x.label.zh === '货架位置')) {
@@ -1046,7 +1037,6 @@
       return x;
     },
     setRate(ctx, a) {
-      needUnlocked(ctx);
       if (!(Number(a.value) > 0)) throw new AppError(L('汇率必须大于 0', 'Rate must be above 0'));
       const old = DB.rates[a.currency];
       DB.rates[a.currency] = Number(a.value);
@@ -1106,8 +1096,8 @@
     },
     setFileDefaults(ctx, { label, evidence }) {
       checkFilePermission(fileAdmin(ctx));
-      if (![label, evidence].every((days) => Number.isInteger(days) && days > 0 && Number.isFinite(new Date(now() + days * DAY).getTime()))) {
-        throw new AppError(L('保留天数必须是有效的正整数', 'Retention days must be valid positive integers'));
+      if (![label, evidence].every((days) => [90, 180, 360].includes(days))) {
+        throw new AppError(L('请选择 90、180 或 360 天', 'Choose 90, 180 or 360 days'));
       }
       DB.fileDefaults = { label, evidence };
       audit(ctx, 'fileSettings', 'defaults', 'update');

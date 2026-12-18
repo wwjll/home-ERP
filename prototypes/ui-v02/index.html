@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Home ERP</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script src="art.js" defer></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap">
+        <a class="brand" href="#orders"
+          ><span class="logo"><i></i><i></i><i></i></span>Home ERP</a
+        >
+        <nav aria-label="主要导航">
+          <a data-nav="inventory" href="#inventory"
+            ><i data-icon="box"></i>库存</a
+          >
+          <a data-nav="orders" href="#orders"><i data-icon="truck"></i>工单</a>
+        </nav>
+        <div class="utilities">
+          <button
+            class="icon"
+            id="theme"
+            title="切换明暗主题"
+            aria-label="切换浅色主题"
+          >
+            <i data-icon="sun"></i>
+          </button>
+          <details id="account">
+            <summary aria-label="预览身份和管理菜单">
+              <span id="avatar">W</span><span id="username">超级管理员</span
+              ><i data-icon="chevD"></i>
+            </summary>
+            <div class="popover">
+              <label
+                >预览身份<select id="role">
+                  <option value="super">超级管理员</option>
+                  <option value="admin">管理员</option>
+                  <option value="partner">合作伙伴</option>
+                </select></label
+              >
+              <div id="admin-nav"></div>
+              <button id="reset">
+                <i data-icon="history"></i>重置示例数据
+              </button>
+            </div>
+          </details>
+        </div>
+      </div>
+    </header>
+    <div id="acting-banner"></div>
+    <main class="wrap" id="main"></main>
+    <dialog id="dialog"></dialog>
+    <div id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>
