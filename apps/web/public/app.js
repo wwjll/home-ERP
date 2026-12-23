@@ -329,6 +329,12 @@ function toggleLines(row) {
 }
 const taskStockError = (error) => error.message === 'A stock line of an outbound order can only be linked whole'
   ? new Error(T('属于出库工单的库存明细只能整行关联。', 'A stock line of an outbound order can only be linked whole.')) : error;
+function updateReceiptSummary(form) {
+  const rows = [...(form?.querySelectorAll('[data-receipt-item]') ?? [])];
+  const total = rows.reduce((sum, row) => sum + Math.max(0, Number(row.querySelector('[name=quantity]')?.value || 0)), 0);
+  const summary = form?.querySelector('[data-receipt-total]');
+  if (summary) summary.textContent = T(`${rows.length} 种 · 合计 ${total} 件`, `${rows.length} ${rows.length === 1 ? 'product' : 'products'} · ${total} ${total === 1 ? 'unit' : 'units'}`);
+}
 // TSK-07: the new-task form only offers stock lines of the chosen warehouse; rows from another warehouse are dropped.
 function filterTaskStock(element) {
   const list = element.querySelector('[data-task-stock]');
@@ -360,7 +366,7 @@ async function record(element, data) {
   if (fields.kind === 'request') fields.amountCents = cents(fields.amount);
   withoutBlanks(fields, ['due', 'referenceUrl', 'importedAt']);
   const id = element.dataset.id;
-  // OUT-04: a new outbound order is a shipping plan; older drafts and completed orders keep the records API.
+  // OUT-04: a new outbound order is a shipping plan; completed orders without batches are edited through the records API.
   const { kind, ...plan } = fields;
   const result = await (id ? patch('/records/' + id, fields) : kind === 'outboundOrder' ? post('/shipping-plans', plan) : post('/records', fields))
     .catch((error) => { throw taskStockError(boxStockError(error)); });
@@ -371,9 +377,9 @@ async function record(element, data) {
 async function transition(element, _data, submitter) {
   const action = submitter?.value;
   if (!action) throw new Error(T('请选择操作', 'Choose an action'));
-  const { id, kind, state, amount } = element.dataset;
+  const { id, kind, amount } = element.dataset;
   const data = { action };
-  if (action === 'reject' || (action === 'cancel' && state !== 'draft')) {
+  if (action === 'reject' || action === 'cancel') {
     const reason = prompt(T('请填写原因', 'Reason for this change'));
     if (reason == null) return null;
     if (!reason.trim()) throw new Error(T('必须填写原因', 'A reason is required'));
@@ -394,6 +400,24 @@ async function transition(element, _data, submitter) {
   return T('记录已更新。', 'Record updated.');
 }
 
+// OUT-07: a completed order is saved whole; the box forms and the details form send it with one part changed.
+async function patchOrder(id, change) {
+  const path = '/records/' + encodeURIComponent(id);
+  const record = await api(path);
+  const { destination = '', boxes = [] } = record.details;
+  const order = {
+    title: record.title, notes: record.notes ?? '', destination,
+    boxes: boxes.map(({ items, sizeCm, weightKg, label }) => ({
+      items: items.map(({ productId, quantity }) => ({ productId, quantity })), sizeCm: sizeCm ?? '',
+      ...(weightKg != null ? { weightKg } : {}), ...(label ? { label } : {}),
+    })),
+  };
+  await patch(path, change(order)).catch((error) => {
+    throw error.message === 'Not enough available stock for this order'
+      ? new Error(T('可用库存不足，无法增加这些数量。', 'Not enough available stock for the extra units.')) : boxStockError(error);
+  });
+}
+
 const forms = {
   record,
   transition,
@@ -401,13 +425,6 @@ const forms = {
     await post('/records/' + encodeURIComponent(element.dataset.id) + '/stock', { stockLineId: data.get('stockLineId'), quantity: Number(data.get('quantity')) })
       .catch((error) => { throw taskStockError(error); });
     return T('库存已关联。', 'Stock linked.');
-  },
-  // INV-09: a partner saves their default warehouse; the form moves to the overview (docs/TODO.md).
-  async 'default-warehouse'(element, data) {
-    const defaultWarehouseId = data.get('defaultWarehouseId') || null;
-    await patch('/auth/preferences', { defaultWarehouseId });
-    actor.defaultWarehouseId = defaultWarehouseId;
-    return T('默认仓库已保存。', 'Default warehouse saved.');
   },
   async 'plan-box'(element) {
     const [box] = readBoxes(element);
@@ -420,6 +437,23 @@ const forms = {
   async plan(element, data) {
     await patch('/shipping-plans/' + encodeURIComponent(element.dataset.id), Object.fromEntries(data));
     return T('计划已更新。', 'Plan updated.');
+  },
+  async 'batch-edit'(element, data) {
+    const { id, batch } = element.dataset;
+    await patch('/shipping-plans/' + encodeURIComponent(id) + '/batches/' + encodeURIComponent(batch), Object.fromEntries(data));
+    return T('批次已更新。', 'Batch updated.');
+  },
+  async 'order-box'(element) {
+    const [box] = readBoxes(element);
+    const index = element.dataset.index;
+    await patchOrder(element.dataset.id, (order) => ({
+      ...order, boxes: index === undefined ? [...order.boxes, box] : order.boxes.map((entry, at) => at === Number(index) ? box : entry),
+    }));
+    return index === undefined ? T('已添加一箱。', 'Box added.') : T('箱子已更新。', 'Box updated.');
+  },
+  async 'order-details'(element, data) {
+    await patchOrder(element.dataset.id, (order) => ({ ...order, ...Object.fromEntries(data) }));
+    return T('工单已更新。', 'Order updated.');
   },
   async batch(element, data) {
     const id = element.dataset.id;
@@ -514,9 +548,21 @@ const forms = {
     }
     return T('账户已更新。', 'Account updated.');
   },
-  async receipt(_form, data) {
-    const fields = withoutBlanks(Object.fromEntries(data), ['importedAt']);
-    await post('/receipts', { ...fields, quantity: Number(fields.quantity), multipleReturns: data.has('multipleReturns') });
+  async receipt(element, data) {
+    const fields = Object.fromEntries(data);
+    const items = [...element.querySelectorAll('[data-receipt-item]')].map((row) => ({
+      productId: row.querySelector('[name=productId]')?.value,
+      quantity: Number(row.querySelector('[name=quantity]')?.value),
+    }));
+    if (!items.length || items.some((item) => !item.productId || !Number.isInteger(item.quantity) || item.quantity < 1)) {
+      throw new Error(T('请为每个产品填写正整数数量。', 'Enter a positive whole quantity for every product.'));
+    }
+    if (new Set(items.map((item) => item.productId)).size !== items.length) {
+      throw new Error(T('同一产品只能添加一次。', 'Add each product only once.'));
+    }
+    const payload = { warehouseId: fields.warehouseId, kind: fields.kind, notes: fields.notes, items };
+    if (fields.importedAt) payload.importedAt = fields.importedAt;
+    await post('/receipts', payload);
     return T('收货已记录。', 'Receipt recorded.');
   },
   async processing(_form, data) {
@@ -536,12 +582,12 @@ const forms = {
   },
   async 'edit-stock-line'(element, data) {
     const id = element.dataset.id;
-    const disposeAsk = (count) => confirm(T(`报废 ${count} 件？报废后不再计入在库，也不会再显示在库存页。`,
-      `Dispose of ${count} ${count === 1 ? 'unit' : 'units'}? Disposed units leave stock and no longer show on the inventory page.`));
+    const disposeAsk = (count) => confirm(T(`报废 ${count} 件？报废后不再计入在库，只在「已报废」状态下显示，可在那里恢复为可用。`,
+      `Dispose of ${count} ${count === 1 ? 'unit' : 'units'}? Disposed units leave stock. They show under the Disposed status, where you can restore them.`));
     if (data.get('mode') === 'units') {
       const value = (row, field) => row.querySelector(`[data-field=${field}]`);
       const units = [...element.querySelectorAll('[data-unit]')].map((row) => ({
-        disposed: value(row, 'disposed').checked, multipleReturns: value(row, 'multipleReturns').checked, notes: value(row, 'notes').value,
+        disposed: value(row, 'disposed').checked, notes: value(row, 'notes').value,
       }));
       const disposed = units.filter((unit) => unit.disposed).length;
       const newlyDisposed = element.querySelector('[data-units]').dataset.disposed ? 0 : disposed;
@@ -549,7 +595,7 @@ const forms = {
       await post('/stock-lines/' + id + '/units', { units });
       return T('库存明细已更新。', 'Stock line updated.');
     }
-    const change = { notes: data.get('notes') ?? '', multipleReturns: data.has('multipleReturns') };
+    const change = { notes: data.get('notes') ?? '' };
     if (element.querySelector('[name=settled]')) change.settled = data.has('settled');
     if (data.has('dispose')) {
       if (!disposeAsk(Number(element.querySelector('[data-units]')?.dataset.quantity))) return null;
@@ -623,6 +669,12 @@ async function newPassword() {
 }
 
 const buttons = {
+  // INV-08: the partner (or an admin acting as the partner) switches a stock line's settled marker from the expanded stock lines.
+  async 'toggle-settled'(element) {
+    const settled = !element.dataset.value;
+    await patch('/stock-lines/' + encodeURIComponent(element.dataset.id), { settled });
+    return settled ? T('已标为已结算。', 'Marked settled.') : T('已标为未结算。', 'Marked unsettled.');
+  },
   async 'unlink-stock'(element) {
     await remove('/records/' + encodeURIComponent(element.dataset.id) + '/stock/' + encodeURIComponent(element.dataset.line));
     return T('已移除关联。', 'Stock unlinked.');
@@ -718,6 +770,12 @@ const buttons = {
     await post(`/shipping-plans/${encodeURIComponent(element.dataset.plan)}/boxes/${encodeURIComponent(element.dataset.id)}/release`, { confirmed: true });
     return T('已解除装箱，库存已释放为可用。', 'Box released; its stock is available again.');
   },
+  async 'remove-order-box'(element) {
+    if (!confirm(T('从这个已完成的工单移除这一箱？箱内数量会恢复为可用库存。', 'Remove this box from the completed order? Its units become available stock again.'))) return null;
+    const index = Number(element.dataset.index);
+    await patchOrder(element.dataset.id, (order) => ({ ...order, boxes: order.boxes.filter((_box, at) => at !== index) }));
+    return T('已移除这一箱。', 'Box removed.');
+  },
   async 'shipment-selection'(element) {
     const { plan, id, name, op, state, version } = element.dataset;
     const { boxIds, units } = shipmentSelection(element.closest('[data-shipment-group]'));
@@ -778,9 +836,9 @@ async function saveCell(input) {
   input.classList.remove('saved', 'failed');
   input.classList.add('saving');
   try {
-    // CF-10: inbound number cells (data-inbound holds the batch id, empty for an older order) save to the fixed field.
+    // CF-10: inbound number cells (data-inbound holds the batch id) save to the fixed field.
     if (input.dataset.inbound !== undefined) {
-      await api('/records/' + input.dataset.rec + '/inbound-number', { method: 'PUT', data: { ...(input.dataset.inbound ? { batchId: input.dataset.inbound } : {}), value } });
+      await api('/records/' + input.dataset.rec + '/inbound-number', { method: 'PUT', data: { batchId: input.dataset.inbound, value } });
     } else {
       await api('/records/' + input.dataset.rec + '/fields', { method: 'PUT', data: { fieldId: input.dataset.field, value } });
     }
@@ -969,6 +1027,20 @@ root.addEventListener('click', async (event) => {
     const element = button.closest('form');
     button.closest('[data-box]').querySelector('[data-lines]').append(element.querySelector('template[data-line-template]').content.cloneNode(true));
     drawBoxArt(button.closest('[data-bx]'));
+    return;
+  }
+  if (action === 'add-receipt-item') {
+    const form = button.closest('form');
+    form.querySelector('[data-receipt-items]').append(form.querySelector('template[data-receipt-template]').content.cloneNode(true));
+    updateReceiptSummary(form);
+    form.querySelector('[data-receipt-item]:last-child [name=productId]')?.focus();
+    return;
+  }
+  if (action === 'remove-receipt-item') {
+    const form = button.closest('form');
+    const rows = form.querySelectorAll('[data-receipt-item]');
+    if (rows.length > 1) button.closest('[data-receipt-item]').remove();
+    updateReceiptSummary(form);
     return;
   }
   if (action === 'add-box') {
@@ -1173,6 +1245,8 @@ function drawBoxArt(boxCard) {
 root.addEventListener('input', (event) => {
   const boxCard = event.target.closest?.('[data-bx].open');
   if (boxCard?.querySelector('.bx-more form')) drawBoxArt(boxCard);
+  const receipt = event.target.closest?.('[data-form=receipt]');
+  if (receipt) updateReceiptSummary(receipt);
 });
 
 function shipmentSelection(group) {
@@ -1189,7 +1263,7 @@ function updateShipmentSelection(field) {
   const count = boxIds.length;
   all.checked = count === choices.length;
   all.indeterminate = count > 0 && !all.checked;
-  group.querySelector('[data-action="shipment-selection"], [data-form="batch"] button[type="submit"]').disabled = !count;
+  group.querySelectorAll('[data-action="shipment-selection"], [data-form="batch"] button[type="submit"]').forEach(control => { control.disabled = !count; });
   group.querySelector('[data-shipment-count]').textContent = count
     ? T(`已选 ${count} 箱 · ${units} 件`, `${count} selected · ${units} units`) : '';
 }
@@ -1294,10 +1368,9 @@ root.addEventListener('focusin', placeTip);
 root.addEventListener('click', (event) => { if (event.target.closest?.('.tip')) event.preventDefault(); });
 
 // INV-10: one row per unit of a stock line, prefilled from the line; built when the unit-by-unit tab first opens.
-function unitRows({ quantity, multiple, disposed, notes }) {
+function unitRows({ quantity, disposed, notes }) {
   return Array.from({ length: Number(quantity) }, (_, index) => `<div class="unit-row" data-unit><span class="unit-no">${index + 1}</span>
     <label class="checkline unit-dispose"><input type="checkbox" data-field="disposed"${disposed ? ' checked' : ''}> ${T('报废', 'Dispose')}</label>
-    <label class="checkline"><input type="checkbox" data-field="multipleReturns"${multiple ? ' checked' : ''}> ${T('多次退货', 'Multiple returns')}</label>
     <input class="input" data-field="notes" maxlength="4000" value="${esc(notes)}" aria-label="${T(`第 ${index + 1} 件备注`, `Notes for unit ${index + 1}`)}"></div>`).join('');
 }
 
@@ -1338,6 +1411,11 @@ const debugActions = {
 };
 debugHost.addEventListener('click', async (event) => {
   const button = event.target.closest('button[data-action]');
+  if (button?.dataset.action === 'debug-close') {
+    button.closest('details').open = false;
+    debugView.open = false;
+    return;
+  }
   const action = debugActions[button?.dataset.action];
   if (!action || busy) return;
   busy = true;

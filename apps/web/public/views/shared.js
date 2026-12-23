@@ -8,7 +8,6 @@ export const pages = [
   ['orders', 'truck', () => T('工单', 'Outbound'), 'workspace'],
   ['tasks', 'tasks', () => T('任务', 'Tasks'), 'money'],
   ['requests', 'receipt', () => T('核销', 'Requests'), 'money'],
-  ['settlement', 'wallet', () => T('结算', 'Settlement'), 'money'],
   ['people', 'users', () => T('账户', 'Accounts'), 'admin'],
   ['files', 'db', () => T('文件', 'Files'), 'admin'],
   ['audit', 'history', () => T('日志', 'Log'), 'admin', 'audit.read'],
@@ -17,7 +16,7 @@ export const pages = [
 ];
 export const sections = [
   ['workspace', () => T('工作台', 'Workspace')],
-  ['money', () => T('任务与结算', 'Tasks and money')],
+  ['money', () => T('任务与核销', 'Tasks and requests')],
   ['admin', () => T('管理', 'Administration')],
 ];
 export const kinds = { orders: 'outboundOrder', tasks: 'task', requests: 'request' };
@@ -38,7 +37,7 @@ export const actablePartners = (people) => people.filter((person) => person.role
 export const pageName = (key) => pages.find(([name]) => name === key)?.[2]() ?? key;
 
 const labels = {
-  draft: ['草稿', 'Draft'], planned: ['计划中', 'Planned'], submitted: ['已提交', 'Submitted'], completed: ['已完成', 'Completed'], cancelled: ['已取消', 'Cancelled'],
+  planned: ['计划中', 'Planned'], submitted: ['已提交', 'Submitted'], completed: ['已完成', 'Completed'], cancelled: ['已取消', 'Cancelled'],
   assigned: ['已指派', 'Assigned'], inProgress: ['进行中', 'In progress'], approved: ['已通过', 'Approved'], rejected: ['已驳回', 'Rejected'],
   withdrawn: ['已撤回', 'Withdrawn'], stored: ['已上传', 'Stored'], cleared: ['已清理', 'Cleared'], deleted: ['已删除', 'Deleted'],
   return: ['退货', 'Return'], transfer: ['转运', 'Transfer'], purchase: ['采购', 'Purchase'], other: ['其他', 'Other'],
@@ -46,7 +45,7 @@ const labels = {
   reimbursement: ['报销', 'Reimbursement'], workClaim: ['核销', 'Work claim'],
   superAdmin: ['超级管理员', 'Super admin'], admin: ['管理员', 'Admin'], partner: ['合作伙伴', 'Partner'],
   label: ['面单', 'Label'], evidence: ['凭证', 'Evidence'], web: ['网页', 'Web'], system: ['系统', 'System'],
-  create: ['创建', 'Create'], edit: ['编辑', 'Edit'], submit: ['提交', 'Submit'], recall: ['撤回到草稿', 'Recall'],
+  create: ['创建', 'Create'], edit: ['编辑', 'Edit'], submit: ['提交', 'Submit'],
   actAs: ['开始代操作', 'Start acting as'], stopActing: ['结束代操作', 'Stop acting as'],
   complete: ['完成', 'Complete'], cancel: ['取消', 'Cancel'], start: ['开始', 'Start'], approve: ['通过', 'Approve'],
   reject: ['驳回', 'Reject'], withdraw: ['撤回', 'Withdraw'], receive: ['收货', 'Receive'], process: ['处理', 'Process'],
@@ -59,7 +58,7 @@ const labels = {
   disposed: ['已报废', 'Disposed'], imported: ['补录', 'Imported'],
   processing: ['送仓中', 'Processing'], returned: ['已转回计划', 'Returned to plan'],
   editPlan: ['修改计划', 'Edit plan'], addBox: ['添加一箱', 'Add box'], editBox: ['修改箱子', 'Edit box'], releaseBox: ['解除装箱', 'Release box'],
-  assignBatch: ['安排送仓批次', 'Create shipment batch'], completeBox: ['完成一箱', 'Complete box'], completeBatch: ['完成所选箱子', 'Complete selected boxes'],
+  assignBatch: ['安排送仓批次', 'Create shipment batch'], editBatch: ['编辑送仓批次', 'Edit shipment batch'], completeBox: ['完成一箱', 'Complete box'], completeBatch: ['完成所选箱子', 'Complete selected boxes'],
   returnBoxes: ['转回计划', 'Return boxes to plan'], restoreBoxes: ['恢复送仓', 'Restore boxes to shipment'], returnBox: ['转回计划', 'Return box to plan'],
   linkStock: ['关联库存', 'Link stock'], unlinkStock: ['取消关联库存', 'Unlink stock'], split: ['拆分', 'Split'],
   upload: ['上传', 'Upload'], update: ['修改', 'Update'], clear: ['超出上限清理', 'Cleared over cap'], download: ['下载', 'Download'],
@@ -71,10 +70,10 @@ export const tones = {
   pending: 'pending', available: 'available', boxed: 'allocated', disposed: 'hold',
 };
 export const actionNames = {
-  submit: ['提交', 'Submit'], complete: ['确认完成', 'Complete order'], recall: ['撤回到草稿', 'Recall to draft'],
-  start: ['开始任务', 'Start task'], approve: ['通过', 'Approve'], reject: ['驳回', 'Reject'], cancel: ['取消', 'Cancel'], withdraw: ['撤回', 'Withdraw'],
+  submit: ['提交', 'Submit'], start: ['开始任务', 'Start task'], approve: ['通过', 'Approve'],
+  reject: ['驳回', 'Reject'], cancel: ['取消', 'Cancel'], withdraw: ['撤回', 'Withdraw'],
 };
-export const actionTones = { submit: 'primary', complete: 'primary', start: 'primary', approve: 'primary', reject: 'danger', cancel: 'danger' };
+export const actionTones = { submit: 'primary', start: 'primary', approve: 'primary', reject: 'danger', cancel: 'danger' };
 
 export const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 export const label = (key) => labels[key] ? T(...labels[key]) : key ? key[0].toUpperCase() + key.slice(1) : '—';

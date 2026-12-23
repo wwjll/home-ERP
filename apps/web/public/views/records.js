@@ -19,8 +19,9 @@ const stockRow = (options) => `<div class="order-line">${stockSelect(options)}${
 // OUT-06: length, width and height have their own number fields; the form joins them as L×W×H.
 function sizeField(sizeCm = '') {
   const sides = sizeCm ? sizeCm.split(/\s*[×xX*]\s*/) : [];
-  const inputs = [T('长', 'L'), T('宽', 'W'), T('高', 'H')].map((name, index) => `<input class="input" type="number" data-side min="0.1" max="500" step="any"
-    inputmode="decimal" placeholder="${name}" aria-label="${T(`${name}（厘米）`, `${name} in cm`)}" value="${esc(sides[index] ?? '')}">`).join('<span class="size-x">×</span>');
+  const dimensions = [[T('长（cm）', 'Length (cm)'), 'L'], [T('宽（cm）', 'Width (cm)'), 'W'], [T('高（cm）', 'Height (cm)'), 'H']];
+  const inputs = dimensions.map(([name, short], index) => `<div class="size-dimension"><span class="size-dimension-label">${name}<span>${short}</span></span><input class="input" type="number" data-side min="0.1" max="500" step="any"
+    inputmode="decimal" placeholder="cm" aria-label="${T(`${name}（厘米）`, `${name} in cm`)}" value="${esc(sides[index] ?? '')}"></div>`).join('');
   return `<div class="field"><span class="lbl">${T('尺寸（厘米，选填）', 'Size in cm (optional)')}</span><div class="size-input">${inputs}</div></div>`;
 }
 // A single box edited on its own (plan dialogs) has no numbered header and cannot be removed.
@@ -40,15 +41,16 @@ function recordForm(kind, actor, warehouses, products, existing, stockOptions = 
   const details = existing?.details || {};
   const attrs = `data-kind="${kind}" data-id="${existing?.id || ''}"`;
   if (kind === 'outboundOrder') {
+    // CF-10: a new plan has no inbound number; each shipment batch sets its own (2026-12-21).
     const order = inline((existing ? '' : warehouse(warehouses, actor)) +
       field(T('目的地（商业仓地址，选填）', 'Destination (commercial warehouse, optional)'), 'destination', 'maxlength="200"', details.destination) +
-      field(T('运单号', 'Tracking number'), 'tracking', '', details.tracking));
+      (existing ? field(T('入库单号', 'Inbound number'), 'inboundNumber', 'maxlength="100"', details.inboundNumber) : ''));
     const boxes = (details.boxes ?? (details.items ? [{ items: details.items }] : [{}])).map((box) => orderBox(products, box)).join('');
     return form('record', common + order + (existing ? '' : importField(actor)) +
       `<div class="field"><span class="lbl">${T('箱子（产品合计按各箱相加）', 'Boxes (item totals add up the boxes)')}</span><div class="boxes" data-boxes>${boxes}</div></div>
       <div>${button('add-box', T('添加一箱', 'Add box'), '', '', 'ghost')}</div><template data-box-template>${orderBox(products)}</template>
       <template data-line-template>${orderLine(products)}</template>` +
-      send(!existing ? T('保存计划（立即装箱）', 'Save plan (boxes stock now)') : existing.state === 'completed' ? T('保存修改', 'Save changes') : T('保存草稿', 'Save draft')), attrs);
+      send(existing ? T('保存修改', 'Save changes') : T('保存计划（立即装箱）', 'Save plan (boxes stock now)')), attrs);
   }
   if (kind === 'task') {
     const stock = `<div class="field"><span class="lbl">${T('关联库存（选填）', 'Linked stock (optional)')}</span><div class="lines" data-task-stock></div>
@@ -71,15 +73,15 @@ export async function recordList(actor, key, raw = '') {
     (kind === 'task' && admin(actor) && warehouses.length) || (kind === 'request' && !admin(actor) && warehouses.length);
   const createTitle = { outboundOrder: T('新建工单', 'New outbound order'), task: T('发布任务', 'New task'), request: T('新建核销', 'New request') }[kind];
   const createForm = create ? fold(createTitle, recordForm(kind, actor, warehouses, products, undefined, stockOptions)) : '';
-  const actHint = kind === 'outboundOrder' && admin(actor) ? T('新建和编辑工单需要代合作伙伴操作，点这里开始。', 'Creating and editing outbound orders needs partner rights. Start here.') : '';
+  const actHint = kind === 'outboundOrder' && admin(actor) ? T('新建、编辑工单和送仓操作需要代合作伙伴操作，点这里开始。', 'Creating, editing and shipping outbound orders needs partner rights. Start here.') : '';
   const manage = key === 'orders' && manageColumns(actor);
   const columnBar = manage ? columnsBar(actor, warehouses, fields.definitions.length) : '';
   const values = new Map(fields.values.map((entry) => [entry.recordId + '/' + entry.fieldId, entry.value]));
   const customCell = (row, definition) => {
     const value = values.get(row.id + '/' + definition.id) || '';
     const applies = !definition.warehouseId || definition.warehouseId === row.warehouseId;
-    const editable = admin(actor) || (row.state === 'draft' && definition.visibility === 'edit');
-    if (!manage || !applies || !editable) return value ? esc(value) : '<span class="c3">—</span>';
+    // CF-12: only admins edit custom values; partners read them.
+    if (!admin(actor) || !applies) return value ? esc(value) : '<span class="c3">—</span>';
     return `<input class="cell-input" data-rec="${row.id}" data-field="${definition.id}" value="${esc(value)}" maxlength="500" aria-label="${esc(fieldName(definition))} · ${esc(row.title)}">`;
   };
   // Outbound orders: one row of single-choice selects like the inventory page: user (admins), warehouse and time range on the created date.
@@ -106,13 +108,12 @@ export async function recordList(actor, key, raw = '') {
   const customName = custom ? (from === to ? date(dayStart(from)) : `${date(dayStart(from))} – ${date(dayStart(to))}`) : '';
   const rangeChoices = [...ranges, ...(custom ? [['custom', customName]] : []), ['pick', T('自定义…', 'Custom…')]];
   // Outbound (OUT-10): a shipping plan lists under Plan and each of its shipment batches under Process or History by the batch's state;
-  // older orders list by their own state. The time range matches each row's created time.
+  // a completed order without batches lists under History. The time range matches each row's created time.
   const scoped = !orders ? records : records.filter((row) => userWarehouses.some((home) => home.id === row.warehouseId) &&
     (!warehouseId || row.warehouseId === warehouseId));
-  const stageOf = (row) => finalStates.has(row.state) ? 'history' : row.state === 'submitted' ? 'process' : 'plan';
   const entries = scoped.flatMap((row) => {
     const batches = orders ? row.details?.batches : undefined;
-    if (!batches) return [{ row, stage: stageOf(row), created: row.createdAt }];
+    if (!batches) return [{ row, stage: 'history', created: row.createdAt }];
     return [{ row, stage: 'plan', created: row.createdAt }, ...[...batches].reverse().map((batch) =>
       ({ row, batch, stage: batch.state === 'processing' ? 'process' : 'history', created: batch.createdAt ?? row.createdAt }))];
   }).filter((entry) => !orders || !range || (entry.created >= since && entry.created < until));
@@ -121,19 +122,18 @@ export async function recordList(actor, key, raw = '') {
     ${choose(T('仓库', 'Warehouse'), 'warehouse', [['', T('全部仓库', 'All warehouses')], ...userWarehouses.map((row) => [row.id, row.name])], warehouseId, false)}
     ${choose(T('时间范围', 'Time range'), 'range', rangeChoices, range, false)}
     ${custom ? `<input type="hidden" name="from" value="${from}"><input type="hidden" name="to" value="${to}">` : ''}</div>` : '';
-  // CF-10: the inbound number is a fixed field of a batch (or an older order); admins edit it any time, partners while it is in Process.
+  // CF-10: the inbound number is a fixed field of a batch; the partner, or an admin acting as one, edits it in Process.
   const inboundCell = ({ row, batch, stage }) => {
     const value = (batch ?? row.details)?.inboundNumber ?? '';
-    if (!admin(actor) && stage !== 'process') return value ? esc(value) : '<span class="c3">—</span>';
-    return `<input class="cell-input" data-rec="${row.id}" data-inbound="${batch ? esc(batch.id) : ''}" value="${esc(value)}" maxlength="100"
-      aria-label="${T('入库单号', 'Inbound number')} · ${esc(batch?.name ?? row.title)}">`;
+    if (admin(actor) || stage !== 'process') return value ? esc(value) : '<span class="c3">—</span>';
+    return `<input class="cell-input" data-rec="${row.id}" data-inbound="${esc(batch.id)}" value="${esc(value)}" maxlength="100"
+      aria-label="${T('入库单号', 'Inbound number')} · ${esc(batch.name)}">`;
   };
   const entryHref = ({ row, batch }) => `#${key}/${row.id}` + (batch ? '/' + batch.id : '');
   const titleCell = (entry) => {
     const { row, batch } = entry;
     const title = `<a class="bold" href="${esc(entryHref(entry))}">${esc(batch?.name ?? row.title)}</a>`;
-    const subtitle = batch ? row.title : orders && row.state === 'cancelled' ? label('cancelled') : '';
-    return subtitle ? `<div class="cell-2">${title}<span class="c3 t-xs">${esc(subtitle)}</span></div>` : title;
+    return batch ? `<div class="cell-2">${title}<span class="c3 t-xs">${esc(row.title)}</span></div>` : title;
   };
   const rowsOf = (part, inbound) => part.map((entry) => ({
     href: entryHref(entry),
@@ -143,22 +143,22 @@ export async function recordList(actor, key, raw = '') {
   }));
   const customHeader = (definition) => {
     const notes = [definition.warehouseId && (admin(actor) || warehouses.length > 1) ? T('仅 ', 'Only ') + warehouseNames[definition.warehouseId]?.name : '',
-      admin(actor) ? { admin: T('仅管理员可见', 'Admin only'), view: T('合作伙伴只读', 'Partners read only') }[definition.visibility] : ''].filter(Boolean);
+      admin(actor) && definition.visibility === 'admin' ? T('仅管理员可见', 'Admin only') : ''].filter(Boolean);
     const filled = fields.values.filter((entry) => entry.fieldId === definition.id && entry.value).length;
     const remove = manage ? `<button class="icon-btn th-del" type="button" data-action="delete-field" data-id="${definition.id}" data-name="${esc(fieldName(definition))}" data-count="${filled}"
       title="${T('删除这一列', 'Delete column')}" aria-label="${T('删除这一列', 'Delete column')}">${ic('trash', 13)}</button>` : '';
     return { html: `<div class="th-field"><span class="cell-2"><span>${esc(fieldName(definition))}</span>${notes.length ? `<span class="th-note">${esc(notes.join(' · '))}</span>` : ''}</span>${remove}</div>` };
   };
-  // Outbound lists drop the Status column: the section dot carries the stage (ui.md, decided 2026-12-15).
+  // Outbound lists drop the Status column: the section dot carries the stage (docs/ui/style.md, decided 2026-12-15).
   const headersOf = (inbound) => [T('记录', 'Record'), T('仓库', 'Warehouse'), ...(orders ? [T('创建时间', 'Created')] : [T('状态', 'Status')]), T('更新时间', 'Updated'),
     ...(inbound ? [T('入库单号', 'Inbound number')] : []), ...fields.definitions.map(customHeader)];
   const subs = {
-    outboundOrder: T('保存发货计划时立即装箱；勾选箱子安排实际送仓，管理员确认完成时扣减库存。', 'Saving a shipping plan boxes its stock; select boxes for a shipment batch, and stock is deducted when an admin completes them.'),
-    task: T('管理员指派给合作伙伴的工作，通过后计入结算。', 'Work assigned to partners; approved rewards go to settlement.'),
-    request: T('合作伙伴提交的报销和核销，通过后计入结算。', 'Reimbursements and work claims; approved amounts go to settlement.'),
+    outboundOrder: T('保存发货计划时立即装箱；勾选箱子安排实际送仓，箱子标为完成时扣减库存。', 'Saving a shipping plan boxes its stock; select boxes for a shipment batch, and stock is deducted when they are completed.'),
+    task: T('管理员指派给合作伙伴的工作，由管理员审批。', 'Work assigned to partners and approved by an admin.'),
+    request: T('合作伙伴提交的报销和核销，由管理员审批。', 'Reimbursements and work claims, approved by an admin.'),
   };
   const filtering = Boolean(user || warehouseId || range);
-  // Outbound: Plan, Process and History sections (ui.md, decided 2026-12-15).
+  // Outbound: Plan, Process and History sections (docs/ui/style.md, decided 2026-12-15).
   const section = (stage, [zh, en], tone, none) => {
     const part = entries.filter((entry) => entry.stage === stage);
     const inbound = stage !== 'plan';
@@ -177,7 +177,7 @@ function columnsBar(actor, warehouses, count) {
     `${count} custom ${count === 1 ? 'column' : 'columns'} · Edit cells in place; a change saves when you leave the cell. Record, warehouse, times and inbound number are fixed columns.`);
   const scope = admin(actor)
     ? choose(T('适用仓库', 'Warehouse scope'), 'warehouseId', [['', T('全部仓库', 'All warehouses')], ...warehouses.map((row) => [row.id, row.name])], '', false) +
-      choose(T('合作伙伴权限', 'Partner access'), 'visibility', [['edit', T('可编辑', 'Can edit')], ['view', T('只读', 'Read only')], ['admin', T('仅管理员可见', 'Admin only')]])
+      choose(T('可见范围', 'Visibility'), 'visibility', [['view', T('合作伙伴可见', 'Visible to partners')], ['admin', T('仅管理员可见', 'Admin only')]])
     : warehouse(warehouses, actor);
   const dialog = `<dialog class="modal" data-dialog="add-column">${form('add-field', `<h2>${T('添加自定义列', 'Add custom column')}</h2>
     ${inline(field(T('中文列名', 'Chinese name'), 'nameZh', 'required maxlength="60"') + field(T('英文列名', 'English name'), 'name', 'required maxlength="60"'))}
@@ -264,9 +264,9 @@ function planSections(record, actor, products, productNames, files, labelRec, vi
     send(T('创建送仓批次', 'Create batch')), `data-id="${esc(record.id)}"`)) : '';
   const addBox = partner ? fold(T('添加一箱', 'Add box'), form('plan-box', `<div data-boxes>${orderBox(products, {}, false)}</div>${lineTemplate}` +
     send(T('添加并装箱', 'Add and box stock')), `data-id="${esc(record.id)}"`)) : '';
-  const editPlan = partner ? fold(T('编辑计划信息', 'Edit plan details'), form('plan', field(T('标题', 'Title'), 'title', 'required maxlength="120"', record.title) + notes(record.notes) +
-    inline(field(T('目的地（商业仓地址，选填）', 'Destination (commercial warehouse, optional)'), 'destination', 'maxlength="200"', info.destination) +
-      field(T('运单号', 'Tracking number'), 'tracking', 'maxlength="100"', info.tracking)) + send(T('保存', 'Save')), `data-id="${esc(record.id)}"`), 'sliders') : '';
+  const editPlan = partner ? fold(T('编辑', 'Edit'), form('plan', field(T('标题', 'Title'), 'title', 'required maxlength="120"', record.title) + notes(record.notes) +
+    field(T('目的地（商业仓地址，选填）', 'Destination (commercial warehouse, optional)'), 'destination', 'maxlength="200"', info.destination) +
+    send(T('保存', 'Save')), `data-id="${esc(record.id)}"`), 'sliders') : '';
 
   const { assigned, total } = info.progress;
   const counter = batchForm ? '<span class="t-sm c3" data-shipment-count aria-live="polite"></span>' : '';
@@ -288,12 +288,12 @@ function planSections(record, actor, products, productNames, files, labelRec, vi
     const heading = sectionHead(title, boxViewSwitch());
     const bar = boxes.length ? cardBar(boxes, Boolean(batchForm), counter) : '';
     const group = batchForm ? `<div class="stack" data-shipment-group>${bar}${cards}<div data-selection-only hidden>${batchForm}</div></div>` : bar + cards;
-    return heading + group + editPlan;
+    return editPlan + heading + group;
   }
   const heading = sectionHead(title, `<div class="toolbar">${counter}${boxViewSwitch()}</div>`);
   const selection = batchForm ? `<div class="stack" data-shipment-group>${heading}${planTable}<div data-selection-only hidden>${batchForm}</div></div>`
     : heading + planTable;
-  return selection + (partner ? boxes.map(boxDialog).join('') : '') + addBox + editPlan;
+  return editPlan + selection + (partner ? boxes.map(boxDialog).join('') : '') + addBox;
 }
 
 function batchSection(record, actor, productNames, files, labelRec, view) {
@@ -309,19 +309,19 @@ function batchSection(record, actor, productNames, files, labelRec, view) {
   const scale = artScale(batch.boxes);
   const notes = {
     processing: T('送仓中的箱子内容锁定，转回计划后才能修改。', 'Boxes in a shipment are locked; return them to the plan to change them.'),
-    completed: T('已完成的箱子只读，需要修改时由管理员转回计划。', 'Completed boxes are read-only; an admin returns them to the plan to change them.'),
+    completed: T('已完成的箱子只读，需要修改时先转回计划。', 'Completed boxes are read-only; return them to the plan to change them.'),
     returned: T('已转回的箱子在计划箱里修改。', 'Returned boxes are edited among the plan boxes.'),
   };
 
   function tableFor(list, summary = '', compact = false) {
     const state = list[0].status;
     const returned = state === 'returned';
-    const op = returned ? 'restore' : state === 'processing' ? (admin(actor) ? 'complete' : 'return')
-      : admin(actor) ? 'return' : '';
-    const selectable = op && list.some(box => !box.restoreBlocked);
-    const caption = op === 'restore' ? T('恢复送仓', 'Restore') : op === 'complete' ? T('完成', 'Complete') : T('转回计划', 'Return to plan');
-    const action = selectable ? button('shipment-selection', caption, batch.id,
-      `disabled data-plan="${esc(record.id)}" data-name="${esc(batch.name)}" data-op="${op}" data-state="${state}" data-version="${record.updatedAt}"`, 'primary') : '';
+    // OUT-07 and OUT-08: every batch action is the partner's; admins see batches read-only and act as the partner (2026-12-20).
+    const ops = admin(actor) ? [] : returned ? ['restore'] : state === 'processing' ? ['complete', 'return'] : state === 'completed' ? ['return'] : [];
+    const selectable = ops.length > 0 && list.some(box => !box.restoreBlocked);
+    const captions = { restore: T('恢复送仓', 'Restore'), complete: T('完成', 'Complete'), return: T('转回计划', 'Return to plan') };
+    const action = selectable ? ops.map((op, index) => button('shipment-selection', captions[op], batch.id,
+      `disabled data-plan="${esc(record.id)}" data-name="${esc(batch.name)}" data-op="${op}" data-state="${state}" data-version="${record.updatedAt}"`, index ? '' : 'primary')).join('') : '';
     const counter = selectable ? '<span class="t-sm c3" data-shipment-count aria-live="polite"></span>' : '';
     const controls = action ? `<div class="toolbar" data-selection-only hidden>${action}${counter}</div>` : '';
     if (cards) {
@@ -347,7 +347,13 @@ function batchSection(record, actor, productNames, files, labelRec, view) {
   const summary = `<span class="t-sm c3">${esc(counts)}</span>`;
   const head = `<div class="toolbar">${cards ? summary : ''}${boxViewSwitch()}</div>`;
   const main = boxes.length ? tableFor(boxes, cards ? '' : summary) : stack((cards ? '' : summary) + empty(T('该批次没有已送仓的箱子。', 'No boxes shipped in this batch.')));
-  return card(title, main, head) +
+  // OUT-08 and CF-10: the partner, or an admin acting as one, edits the batch name, date and inbound number (2026-12-21).
+  const edit = admin(actor) ? '' : fold(T('编辑', 'Edit'), form('batch-edit', inline(
+    field(T('批次名称', 'Batch name'), 'name', 'required maxlength="120"', batch.name) +
+    field(T('送仓日期（选填）', 'Date (optional)'), 'date', 'type="date"', batch.date ?? '') +
+    field(T('入库单号', 'Inbound number'), 'inboundNumber', 'maxlength="100"', batch.inboundNumber ?? '')) +
+    send(T('保存', 'Save')), `data-id="${esc(record.id)}" data-batch="${esc(batch.id)}"`), 'sliders');
+  return edit + card(title, main, head) +
     (batch.processing ? previous('completed', T('已完成', 'Completed')) : '') +
     previous('returned', T('已转回计划', 'Returned to plan'));
 }
@@ -374,7 +380,7 @@ export function fileTable(files, manage = false) {
 }
 
 const historyFields = {
-  title: ['标题', 'Title'], notes: ['备注', 'Notes'], destination: ['目的地', 'Destination'], tracking: ['运单号', 'Tracking'],
+  title: ['标题', 'Title'], notes: ['备注', 'Notes'], destination: ['目的地', 'Destination'], inboundNumber: ['入库单号', 'Inbound number'],
   items: ['产品合计', 'Item totals'], boxes: ['箱子', 'Boxes'], reason: ['原因', 'Reason'], state: ['状态', 'Status'],
   import: ['补录', 'Imported'], date: ['原始日期', 'Original date'], result: ['结果', 'Result'],
   stockLine: ['库存明细', 'Stock line'], code: ['产品', 'Product'], quantity: ['数量', 'Quantity'], status: ['库存状态', 'Stock status'],
@@ -439,6 +445,29 @@ function taskStockCard(record, options) {
     : `<p class="c3 t-sm">${T('这个仓库没有可关联的库存明细。', 'No stock line of this warehouse can be linked.')}</p>`;
   return card(T(`关联库存（${units} 件）`, `Linked stock (${units} ${units === 1 ? 'unit' : 'units'})`), stack(list + add));
 }
+// OUT-07: a completed order's box opens in place as a form; saving sends the whole order so shipped stock is reconciled.
+function completedBoxForms(record, products) {
+  const boxes = record.details.boxes;
+  const lineTemplate = `<template data-line-template>${orderLine(products)}</template>`;
+  const footer = (extra, submit) => `<div class="bx-foot">${extra}<span class="grow"></span>
+    <button type="button" class="btn sm" data-action="bx-cancel">${T('取消', 'Cancel')}</button><button type="submit" class="btn sm primary">${submit}</button></div>`;
+  const note = `<p class="t-xs c3">${T('保存后按差额调整已发货库存：多出的数量从可用库存扣除，减少的数量恢复为可用。', 'Shipped stock follows the difference: extra units come from available stock and removed units become available again.')}</p>`;
+  const edit = (box) => {
+    const index = boxes.indexOf(box);
+    const remove = boxes.length > 1 ? button('remove-order-box', T('移除这箱', 'Remove box'), record.id, `data-index="${index}"`, 'ghost danger') : '';
+    return form('order-box', `<div data-boxes>${orderBox(products, box, false)}</div>${lineTemplate}${note}` + footer(remove, T('保存', 'Save')),
+      `data-id="${esc(record.id)}" data-index="${index}"`);
+  };
+  const add = form('order-box', `<div data-boxes>${orderBox(products, {}, false)}</div>${lineTemplate}${note}` + footer('', T('添加一箱', 'Add box')),
+    `data-id="${esc(record.id)}"`);
+  return { edit, add };
+}
+function orderDetailsForm(record) {
+  const info = record.details;
+  return form('order-details', field(T('标题', 'Title'), 'title', 'required maxlength="120"', record.title) + notes(record.notes) +
+    inline(field(T('目的地（商业仓地址，选填）', 'Destination (commercial warehouse, optional)'), 'destination', 'maxlength="200"', info.destination) +
+      field(T('入库单号', 'Inbound number'), 'inboundNumber', 'maxlength="100"', info.inboundNumber)) + send(T('保存修改', 'Save changes')), `data-id="${esc(record.id)}"`);
+}
 export async function recordDetail(actor, key, id, batchId) {
   const safe = encodeURIComponent(id);
   const [record, files, warehouses, products] = await Promise.all([api('/records/' + safe), api('/files?rec=' + safe), api('/warehouses'), api('/products')]);
@@ -448,7 +477,7 @@ export async function recordDetail(actor, key, id, batchId) {
   const warehouseNames = lookup(warehouses);
   const productNames = lookup(products);
   const meta = [[T('仓库', 'Warehouse'), esc(warehouseNames[record.warehouseId]?.name)], [T('创建时间', 'Created'), date(record.createdAt) + importedTag(record)]];
-  if ('destination' in info) meta.push([T('目的地', 'Destination'), info.destination ? esc(info.destination) : '—'], [T('运单号', 'Tracking'), info.tracking ? `<span class="mono">${esc(info.tracking)}</span>` : '—']);
+  if ('destination' in info) meta.push([T('目的地', 'Destination'), info.destination ? esc(info.destination) : '—'], [T('入库单号', 'Inbound number'), info.inboundNumber ? `<span class="mono">${esc(info.inboundNumber)}</span>` : '—']);
   if ('rewardCents' in info) meta.push([T('报酬', 'Reward'), money(info.rewardCents, info.currency)], [T('截止', 'Due'), esc(info.due || '—')], [T('参考', 'Reference'), link(info.referenceUrl)]);
   if ('requestedCents' in info) {
     meta.push([T('类型', 'Type'), esc(label(info.category))], [T('申请金额', 'Requested'), money(info.requestedCents, info.currency)],
@@ -466,21 +495,25 @@ export async function recordDetail(actor, key, id, batchId) {
   const items = totals.length ? `<div class="card bars">${totals.map((item) => `<div class="bar-row">${productCell(productNames[item.productId])}
     <div class="bar-track"><span class="bar-fill" data-bar="${(item.quantity / largest) * 100}"></span></div><b class="bar-val">${item.quantity}</b></div>`).join('')}</div>` : '';
   const itemsHead = sectionHead(T(`产品合计（${units} 件）`, `Item totals (${units} units)`));
-  const editCompleted = outbound && record.state === 'completed' && can(actor, 'orders.editCompleted');
+  // OUT-07: the partner, or an admin acting as one, edits a completed order (2026-12-21).
+  const completed = outbound && record.state === 'completed';
+  const editCompleted = completed && !admin(actor);
   const labelRec = !finalStates.has(record.state) || editCompleted ? record.id : undefined;
+  const cardView = boxView() === 'cards';
   const boxes = view?.batch ? batchSection(record, actor, productNames, files, labelRec, view)
     : view ? planSections(record, actor, products, productNames, files, labelRec, view)
-    : info.boxes?.length ? sectionHead(T(`装箱明细（${info.boxes.length} 箱）`, `Boxes (${info.boxes.length})`), boxViewSwitch()) + (boxView() === 'cards'
-      ? `<div class="stack">${cardBar(info.boxes, false)}${boxCards(info.boxes, { products: productNames, files, labelRec, status: false })}</div>`
+    : info.boxes?.length ? sectionHead(T(`装箱明细（${info.boxes.length} 箱）`, `Boxes (${info.boxes.length})`), boxViewSwitch()) + (cardView
+      ? `<div class="stack">${cardBar(info.boxes, false)}${boxCards(info.boxes, { products: productNames, files, status: record.state, labelRec,
+        ...(editCompleted ? completedBoxForms(record, products) : {}),
+        note: completed ? T('代为操作合作伙伴后才能修改箱子。', 'Act as the partner to edit boxes.') : '' })}</div>`
       : boxTable(info.boxes, productNames, files, { labelRec })) : '';
-  // OUT-06: outbound orders show their state and actions in the page header; tasks and requests keep the status card.
-  const actionButtons = (size) => record.actions.map((action) => `<button type="submit" class="btn ${size} ${actionTones[action] || ''}" value="${action}">${esc(T(...actionNames[action]))}</button>`).join('');
-  const transitionAttrs = `data-id="${record.id}" data-kind="${record.kind}" data-state="${record.state}" data-amount="${info.requestedCents ?? ''}"`;
-  const orderActions = record.actions.length ? form('transition', `<div class="top-actions">${actionButtons('sm')}</div>`, transitionAttrs) : '';
-  const transition = record.actions.length ? form('transition', `<div class="btn-col">${actionButtons('')}</div>`, transitionAttrs)
-    : `<div class="lockbox">${ic('lock', 15)}${finalStates.has(record.state) ? T('记录已结案。', 'This record is final.') : T('当前没有你可执行的操作。', 'No actions available to you right now.')}</div>`;
-  const editDraft = record.kind === 'outboundOrder' && record.state === 'draft' && !admin(actor);
-  const edit = editCompleted || editDraft ? fold(editCompleted ? T('编辑工单', 'Edit order') : T('编辑草稿', 'Edit draft'), recordForm(record.kind, actor, warehouses, products, record), 'sliders') : '';
+  // OUT-06: outbound orders show their state in the page header; tasks and requests keep the status card with their actions.
+  const actionButtons = record.actions.map((action) => `<button type="submit" class="btn ${actionTones[action] || ''}" value="${action}">${esc(T(...actionNames[action]))}</button>`).join('');
+  const transition = record.actions.length ? form('transition', `<div class="btn-col">${actionButtons}</div>`, `data-id="${record.id}" data-kind="${record.kind}" data-amount="${info.requestedCents ?? ''}"`)
+    : `<div class="state-notice">${ic('info', 15)}${finalStates.has(record.state) ? T('记录已结案。', 'This record is final.') : T('当前没有你可执行的操作。', 'No actions available to you right now.')}</div>`;
+  // On cards, a completed order's boxes are edited on each card, so its Edit order fold keeps the order details only.
+  const orderForm = editCompleted && cardView ? orderDetailsForm(record) : recordForm(record.kind, actor, warehouses, products, record);
+  const edit = editCompleted ? fold(T('编辑', 'Edit'), orderForm, 'sliders') : '';
   // REQ-01: a reimbursement takes a single evidence image.
   const reimbursement = info.category === 'reimbursement';
   const picker = `<label class="field"><span class="lbl">${T('选择文件', 'Choose file')}</span><input class="input" type="file" name="file" accept="${reimbursement ? 'image/*' : 'image/*,application/pdf'}" required></label>`;
@@ -495,8 +528,8 @@ export async function recordDetail(actor, key, id, batchId) {
   const partnerId = warehouseNames[record.warehouseId]?.partnerId;
   if (outbound) {
     // OUT-06: outbound orders have no details or status card, take files only as box labels, and their custom values are edited in the order list (CF-10).
-    const body = (items ? itemsHead + items : '') + boxes + edit;
-    return page(view?.batch?.name ?? record.title, stack(body), { top: kindTag + pill(view?.batch?.state ?? record.state) + orderActions + back, partnerId });
+    const body = (items ? itemsHead + items : '') + edit + boxes;
+    return page(view?.batch?.name ?? record.title, stack(body), { top: kindTag + pill(view?.batch?.state ?? record.state) + back, partnerId });
   }
   const main = card(T('详情', 'Details'), stack(details + comment)) + (items ? itemsHead + items : '') + (record.stock ? taskStockCard(record, stockOptions) : '') +
     card(T('附件', 'Attachments'), stack(fileTable(files.filter((file) => file.state !== 'deleted')) + upload));

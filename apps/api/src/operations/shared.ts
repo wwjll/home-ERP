@@ -21,7 +21,7 @@ export async function getRecord(db: Database, actor: Actor, id: string) {
   return record;
 }
 export function requirePartner(actor: Actor) {
-  if (isAdmin(actor)) fail(403, 'Act as the partner to manage outbound orders');
+  if (isAdmin(actor)) fail(403, 'Act as the partner to do this');
 }
 export function requireAdmin(actor: Actor) {
   if (!isAdmin(actor)) fail(403, 'Administrator access required');

@@ -6,10 +6,9 @@ import type { ApiEnv } from '../auth.ts';
 import { auditChange, auditUpdate } from '../database.ts';
 import type { Database, Write } from '../database.ts';
 import { fail } from '../errors.ts';
-import { requireCapability } from '../permissions.ts';
 import { products } from '../schema.ts';
 import { body, optionalText, required } from '../validation.ts';
-import { requireAdmin } from './shared.ts';
+import { requirePartner } from './shared.ts';
 
 const categoryLabels = [["Mask","面罩"], ["Nebulizer","雾化器"], ["Accessory","配件"], ["Battery","电池"], ["Humidifier","湿化器"]];
 const productInput = z.object({
@@ -27,7 +26,8 @@ export function createProductRoutes(db: Database, write: Write) {
   app.get('/products', async (context) => context.json(await db.select().from(products).orderBy(products.code)));
   app.post('/products', async (context) => {
     const actor = context.get('actor');
-    requireAdmin(actor);
+    // CAT-01: the partner adds and edits products; admins act as the partner (2026-12-21).
+    requirePartner(actor);
     const input = await body(context, productInput);
     const id = randomUUID();
     await write(async () => {
@@ -39,7 +39,7 @@ export function createProductRoutes(db: Database, write: Write) {
   });
   app.patch('/products/:id', async (context) => {
     const actor = context.get('actor');
-    requireCapability(actor, 'products.edit');
+    requirePartner(actor);
     const id = context.req.param('id');
     const input = await body(context, productInput);
     await write(async () => {

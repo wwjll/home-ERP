@@ -1,0 +1,5 @@
+[
+  {"key":"fileCapMb","value":1024},
+  {"key":"backupCapMb","value":500},
+  {"key":"backupEvery","value":1}
+]

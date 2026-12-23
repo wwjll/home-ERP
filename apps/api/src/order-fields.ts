@@ -6,15 +6,15 @@ import type { ApiEnv } from './auth.ts';
 import { auditChange, auditUpdate, isAdmin } from './database.ts';
 import type { Database, Write } from './database.ts';
 import { fail } from './errors.ts';
-import { getRecord } from './operations/shared.ts';
+import { getRecord, requirePartner } from './operations/shared.ts';
 import { orderFields, orderFieldValues, records, warehouses } from './schema.ts';
 import { body, idInput, required } from './validation.ts';
 
 const definitionInput = z.object({
-  name: required(60), nameZh: required(60), warehouseId: idInput.optional(), visibility: z.enum(['admin', 'view', 'edit']).default('edit'),
+  name: required(60), nameZh: required(60), warehouseId: idInput.optional(), visibility: z.enum(['admin', 'view']).default('view'),
 });
 const valueInput = z.object({ fieldId: idInput, value: z.string().trim().max(500) });
-const inboundInput = z.object({ batchId: idInput.optional(), value: z.string().trim().max(100) }).strict();
+const inboundInput = z.object({ batchId: idInput, value: z.string().trim().max(100) }).strict();
 const normalize = (text: string) => text.normalize('NFKC').toLowerCase();
 
 // Partners may define and delete their own warehouse's columns once the owner approves the admin flow.
@@ -56,7 +56,7 @@ export function createOrderFields(db: Database, write: Write) {
     const { name, nameZh } = input;
     const scope = warehouseId ?? 'global';
     const normalizedName = normalize(name);
-    const visibility = isAdmin(actor) ? input.visibility : 'edit';
+    const visibility = isAdmin(actor) ? input.visibility : 'view';
     await write(async () => {
       if (warehouseId && !await db.select().from(warehouses).where(eq(warehouses.id, warehouseId)).get()) fail(404, 'Warehouse not found');
       const existing = await db.select({ normalizedName: orderFields.normalizedName, nameZh: orderFields.nameZh }).from(orderFields)
@@ -97,11 +97,10 @@ export function createOrderFields(db: Database, write: Write) {
     await write(async () => {
       const order = await getRecord(db, actor, context.req.param('id'));
       if (order.kind !== 'outboundOrder') fail(404, 'Order not found');
-      if (!isAdmin(actor) && order.state !== 'draft') fail(409, 'Only draft orders can be edited');
+      // CF-12: custom values are edited by admins in their own name; partners read them (2026-12-22).
+      if (!isAdmin(actor)) fail(403, 'Only administrators can edit custom values');
       const field = await db.select().from(orderFields).where(eq(orderFields.id, fieldId)).get();
-      if (!field || (field.warehouseId && field.warehouseId !== order.warehouseId) || (!isAdmin(actor) && field.visibility !== 'edit')) {
-        fail(404, 'Editable field not found');
-      }
+      if (!field || (field.warehouseId && field.warehouseId !== order.warehouseId)) fail(404, 'Editable field not found');
       const filter = and(eq(orderFieldValues.fieldId, fieldId), eq(orderFieldValues.recordId, order.id));
       const previous = await db.select().from(orderFieldValues).where(filter).get();
       if ((previous?.value ?? '') === value) return;
@@ -118,35 +117,26 @@ export function createOrderFields(db: Database, write: Write) {
     });
     return context.json({ ok: true });
   });
-  // CF-10: the inbound number is a fixed field of a shipment batch, or of an older order without batches.
-  // Admins set it at any time; partners while the batch or order is still in progress.
+  // CF-10: the inbound number is a fixed field of a shipment batch.
+  // The partner sets it here while the batch is still in progress; admins only while acting as the partner.
   app.put('/records/:id/inbound-number', async (context) => {
     const actor = context.get('actor');
+    requirePartner(actor);
     const { batchId, value } = await body(context, inboundInput);
     await write(async () => {
       const order = await getRecord(db, actor, context.req.param('id'));
       if (order.kind !== 'outboundOrder') fail(404, 'Order not found');
       const details = order.details;
-      let target: { inboundNumber?: string };
-      let open: boolean;
-      if (batchId) {
-        const batch = 'batches' in details ? details.batches.find((entry) => entry.id === batchId) : undefined;
-        if (!batch) fail(404, 'Shipment batch not found');
-        target = batch;
-        open = batch.boxes.some((box) => box.status === 'processing');
-      } else {
-        if ('batches' in details || !('destination' in details)) fail(409, 'Set the inbound number on a shipment batch');
-        target = details;
-        open = order.state === 'submitted';
-      }
-      if (!isAdmin(actor) && !open) fail(409, 'Only shipments in progress can be edited');
-      const from = target.inboundNumber ?? '';
+      const batch = 'batches' in details ? details.batches.find((entry) => entry.id === batchId) : undefined;
+      if (!batch) fail(404, 'Shipment batch not found');
+      if (!batch.boxes.some((box) => box.status === 'processing')) fail(409, 'Only shipments in progress can be edited');
+      const from = batch.inboundNumber ?? '';
       if (from === value) return;
-      if (value) target.inboundNumber = value;
-      else delete target.inboundNumber;
+      if (value) batch.inboundNumber = value;
+      else delete batch.inboundNumber;
       await db.batch([
         db.update(records).set({ details, updatedAt: Date.now() }).where(eq(records.id, order.id)),
-        auditUpdate(db, actor, order.kind, order.id, 'setInboundNumber', { inboundNumber: from || null }, { inboundNumber: value || null }, batchId ? { batchId } : {}),
+        auditUpdate(db, actor, order.kind, order.id, 'setInboundNumber', { inboundNumber: from || null }, { inboundNumber: value || null }, { batchId }),
       ]);
     });
     return context.json({ ok: true });

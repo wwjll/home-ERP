@@ -1,7 +1,8 @@
 # TODO — Deferred work and pending checks
 
 > Items here are intentionally out of v1 scope or not yet decided.
-> When an item is picked up, move it into `01-requirements/prd.md`.
+> When an item is picked up, move it into the requirement file that owns it
+> (index in `business/prd.md`).
 
 ## Deferred Data Work
 
@@ -14,54 +15,91 @@
   approved: no extra services for now).
 - [ ] Feishu and Notion mirrors.
 
+## Next
+
+- [ ] **Unused shipping-plan routes**: `POST
+  /api/shipping-plans/:id/batches/:batchId/complete` and
+  `.../batches/:batchId/boxes/:boxId/actions` in
+  `apps/api/src/operations/shipping-plans.ts` are no longer called; batch box
+  actions use `.../batches/:batchId/actions` (OUT-08, ADR-0008). Remove them
+  and keep their test coverage on the selection route.
+
+- [ ] **`receipt_items` in the database page (SUP-07)**: the table of products
+  per receipt (added 2026-12-20, migration `0017`, RCV-02) is missing from the
+  hard-coded table list in `apps/api/src/database-viewer.ts`, so a
+  multi-product receipt shows only its summary (first product, total
+  quantity). Add it read only, with the label 收货明细 / Receipt items, and
+  add multi-product receipts to the test seed
+  (`docs/data/test/receipt_items.json` is empty).
+- [ ] **Partner custom columns (CF-03)**: partners add and delete columns for
+  their own warehouse's orders. Built but switched off: set
+  `partnerColumns = true` in `apps/api/src/order-fields.ts` and
+  `apps/web/public/views/shared.js` and test with a partner account. Partners
+  do not edit custom values now (CF-12), so decide first whether they may fill
+  in their own columns. Not built: admins making a partner's column global
+  (CF-04) or locking a column (CF-05).
+- [ ] **Messages and notifications (MSG-01 to MSG-08), not built** (checked
+  2026-12-22): no message table, API or page. The planned page is an inbox
+  plus a read-only list of the notification rules. Custom field
+  notifications (CF-06) wait for it.
+- [ ] **Stock count (INV-05, INV-07), not built** (checked 2026-12-22). Planned
+  form: a product list with the expected on-hand counts, a field for each
+  actual count, and differences highlighted before submitting.
+- [ ] **Inbound notice (RCV-05), not built** (checked 2026-12-22): an admin
+  announces an expected shipment, and the partner confirms it on arrival.
+- [ ] **SOP links on processing steps (PRC-03, DOC-01), not built** (checked
+  2026-12-22): only a task can hold a reference link.
+- [ ] **Offline fallback (OFF-02 to OFF-07), not built** (checked 2026-12-21):
+  only OFF-01 holds, since every save goes straight to the server. A failed
+  request shows "Could not reach Home-ERP" (`apps/web/public/client.js`), with
+  no device outbox, unsynced banner, reminders, **Sync now**, re-validation on
+  sync or "needs attention" list. Requests carry no unique ID (OFF-06), and
+  there is no cache of loaded data (OFF-07).
+- [ ] **Installable PWA (UI-02), not built** (checked 2026-12-21):
+  `apps/web/public/index.html` has no web app manifest and there is no service
+  worker, so the app cannot be added to the home screen as an app or open
+  offline (NFR-01, OFF-07).
+- [ ] **Product search (RCV-03), not built** (checked 2026-12-22): receipt and
+  box forms pick the product from a plain list (`product` in
+  `apps/web/public/views/shared.js`). Add search by code so a long catalog
+  stays easy to use.
+- [ ] **Task category, per-piece reward and completed quantity (TSK-02,
+  TSK-03, TSK-05), not built** (checked 2026-12-22): a task stores one fixed
+  reward and its currency (`apps/api/src/operations/records.ts`). Missing: the
+  category label (`Paid task` / `Small task`); the per-piece reward (unit
+  price × confirmed quantity); the completed quantity a partner submits and
+  the admin confirms; more than one reference link on a task, and a link field
+  on the result (it is free text). Rewards are negotiated as a single agreed
+  amount for now (`docs/data/test/README.md`).
+
 ## Features (after v1)
 
-- [ ] **Reports and statistics**: templates (monthly, annual, partner earnings,
-  inventory snapshot, `Pending` ageing, unsettled lines), their contents,
+- [ ] **Reports and statistics**: templates (monthly, annual, task rewards and
+  requests per partner, inventory snapshot, `Pending` ageing, unsettled stock
+  lines), their contents,
   CSV/XLSX export, generation via MCP, ad-hoc AI queries over a reporting view.
 - [ ] **Accessory consumption**: when marking processing done, optionally record
   stock used (single or batch). Requires accessory stock to be organized first.
 - [ ] **Phone/SMS login** (+86 needs SMS template registration).
-- [x] **Email binding**: users add an email address; sign-in with an email
-  one-time code and self-service password recovery (done 2026-12-16,
-  ADR-0011).
 - [ ] **Email delivery check**: once the Gmail sending account is set up,
   send a code and a link to Gmail and QQ Mail and confirm they arrive outside
   spam (ADR-0011).
 - [ ] **Passkeys** as an optional sign-in, after the final address is fixed.
 - [ ] **Email digest** of unread messages.
 - [ ] **Multiple accounts per household.**
-- [ ] **Barcode scanning** in the PWA (product UPC, carrier tracking number).
+- [ ] **Barcode scanning** in the PWA (product UPC).
   Next version; v1 is manual entry.
 - [ ] **In-app AI recognition** in the PWA (vision model API, small cost) for
   partners who do not use Codex (v1: manual entry).
 
 ## Checks before or during design
 
-- [ ] **Default warehouse on the Overview (INV-09)**: partners set their
-  default warehouse from the **Overview** page. The control was removed from
-  **Settings → My account** on 2026-12-14 because it does not belong there.
-  Until it is added, partners cannot change their default. Already in place:
-  the stored value, `PATCH /auth/preferences` and the `default-warehouse`
-  form action in `apps/web/public/app.js`, and the inventory preselection.
-- [ ] **Partner custom columns (CF-03)**: after the owner approves the admin
-  custom columns, set `partnerColumns = true` in `apps/api/src/order-fields.ts`
-  and `apps/web/public/views/shared.js` and test with a partner account.
-- [ ] **Super admin phases 2–4** (`02-design/super-admin.md`): record
-  overrides, stock corrections, settlement edits (phase 5, acting as a
-  partner, is done). Owner still to decide: void only, or also hard delete
-  of mistaken records.
 - [ ] **Localized API errors**: API error messages are English only, so the
   Chinese UI can show English errors. Return error codes and translate them in
   the browser.
-- [ ] **System Flow Overview (paused)**: keep the existing admin entry and
-  read-only visualization. Defer new visualization features, coverage
-  instrumentation and live monitoring. Continue updating
-  `02-design/interaction-map.md` from `prototypes/ui-v01/js/machines.js` when
-  business states, permissions or screen flows change.
 - [ ] **Visual direction**: explore 2–3 visual directions for the key screens
-  (partner Home, admin Overview) with a design tool such as Superdesign,
-  starting from the v0.2 prototype. Needs owner approval first (uploads
+  (Overview, Inventory, Outbound) with a design tool such as Superdesign,
+  starting from the current app. Needs owner approval first (uploads
   fake-data UI to an external service and uses paid credits).
 - [ ] **Floating "Act as a partner" button**: now a plain round icon button
   (`actFloat` in `apps/web/public/views/shell.js`, `.act-float` in

@@ -9,7 +9,6 @@ import type { Actor, Database, Write } from './database.ts';
 import { createEmailAuth } from './email-auth.ts';
 import { fail } from './errors.ts';
 import type { Mailer } from './mail.ts';
-import { warehouseFor } from './operations/shared.ts';
 import { hashPassword, verifyPassword } from './password.ts';
 import { can, capabilities, requireCapability } from './permissions.ts';
 import { sessions, users, warehouses } from './schema.ts';
@@ -26,8 +25,7 @@ const changeInput = z.object({ currentPassword: z.string().min(1).max(128), pass
 const actAsInput = z.object({ userId: idInput }).strict();
 const preferencesInput = z.object({
   language: z.enum(['en', 'zh']).optional(), theme: z.enum(['system', 'light', 'dark']).optional(),
-  defaultWarehouseId: idInput.nullable().optional(),
-}).strict().refine((input) => input.language || input.theme || input.defaultWarehouseId !== undefined, 'Choose a language, theme or default warehouse');
+}).strict().refine((input) => input.language || input.theme, 'Choose a language or theme');
 
 export function createAuth(db: Database, write: Write, secure: boolean, mailer: Mailer) {
   const cookieOptions = { path: '/', httpOnly: true, secure, sameSite: 'Lax' as const };
@@ -106,11 +104,8 @@ export function createAuth(db: Database, write: Write, secure: boolean, mailer: 
     const actor = context.get('actor');
     const preferences = await db.select({ language: users.language, theme: users.theme })
       .from(users).where(eq(users.id, signedInUser(actor).id)).get();
-    // INV-09: the default warehouse belongs to the partner, also while an admin acts as them; admins have none.
-    const partner = actor.role === 'partner'
-      ? await db.select({ defaultWarehouseId: users.defaultWarehouseId }).from(users).where(eq(users.id, actor.id)).get() : undefined;
     return context.json({
-      ...actor, ...preferences, defaultWarehouseId: partner?.defaultWarehouseId ?? null,
+      ...actor, ...preferences,
       capabilities: capabilities(actor), passwordMin, canImport: can(signedInUser(actor), 'records.import'),
     });
   });
@@ -141,11 +136,6 @@ export function createAuth(db: Database, write: Write, secure: boolean, mailer: 
   account.patch('/preferences', async (context) => {
     const input = await body(context, preferencesInput);
     const actor = signedInUser(context.get('actor'));
-    // INV-09: only partners set a default warehouse, and it must be one of theirs.
-    if (input.defaultWarehouseId) {
-      if (actor.role !== 'partner') fail(403, 'Only partners have a default warehouse');
-      await warehouseFor(db, actor, input.defaultWarehouseId);
-    }
     await write(async () => {
       const before = await db.select().from(users).where(eq(users.id, actor.id)).get() ?? {};
       await db.batch([

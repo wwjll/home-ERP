@@ -6,12 +6,12 @@ import type { Database } from './database.ts';
 import { fail } from './errors.ts';
 import { requireCapability } from './permissions.ts';
 import { audit, files, orderFields, orderFieldValues, processing, products, receipts, records, sessions,
-  settings, settlements, stockLines, users, warehouses } from './schema.ts';
+  settings, stockLines, users, warehouses } from './schema.ts';
 
 const hiddenColumns = new Set([users.passwordHash.name, sessions.tokenHash.name, files.storageKey.name]);
 const tables = new Map<string, string[]>();
 for (const table of [audit, files, orderFields, orderFieldValues, products, receipts, records, sessions,
-  settings, settlements, stockLines, processing, users, warehouses]) {
+  settings, stockLines, processing, users, warehouses]) {
   tables.set(getTableName(table), Object.values(getTableColumns(table)).map(column => column.name).filter(name => !hiddenColumns.has(name)));
 }
 const pageSize = 50;

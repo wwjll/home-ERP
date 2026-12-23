@@ -33,7 +33,9 @@ const boxVolume = (box) => {
   return sides ? sides[0] * sides[1] * sides[2] / 1e6 : null;
 };
 const boxUnits = (box) => box.items.reduce((sum, item) => sum + item.quantity, 0);
-const cubic = (value) => value.toLocaleString(locale(), { maximumFractionDigits: 3 }) + ' m³';
+const boxDimensions = (box) => boxSides(box.sizeCm);
+const cubicValue = (value) => value.toLocaleString(locale(), { maximumFractionDigits: 3 });
+const cubic = (value) => cubicValue(value) + ' m³';
 const kilos = (value) => value.toLocaleString(locale(), { maximumSignificantDigits: 15 });
 
 // Totals for a list of boxes; partial sums name how many boxes they cover.
@@ -129,25 +131,28 @@ export function boxCards(boxes, options) {
     const n = number(box, index);
     const units = boxUnits(box);
     const volume = boxVolume(box);
-    const done = box.status === 'completed';
+    const boxStatus = box.status || (typeof status === 'string' ? status : '');
+    const done = boxStatus === 'completed';
     const blocked = box.restoreBlocked;
     const pick = selectable && !blocked ? `<label class="box-pick"><input type="checkbox" data-shipment-pick hidden disabled data-units="${units}" value="${esc(box.id)}"
       aria-label="${T(`选择第 ${n} 箱`, `Select box ${n}`)}"></label>` : '';
-    const head = `<div class="bx-head">${pick}<span class="bx-no">${T(`箱 ${n}`, `Box ${n}`)}</span>${status && box.status ? pill(box.status) : ''}
+    const head = `<div class="bx-head">${pick}<span class="bx-no">${T(`箱 ${n}`, `Box ${n}`)}</span>${status && boxStatus ? pill(boxStatus) : ''}
       <span class="grow"></span><button type="button" class="icon-btn bx-toggle" data-action="bx-toggle" aria-expanded="false"
       aria-label="${T(`展开第 ${n} 箱`, `Open box ${n}`)}">${ic('chevD', 15)}</button></div>`;
     const art = `<div class="bx-art" data-art data-size="${esc(box.sizeCm ?? '')}" data-lines="${esc(boxLines(box, products).join('|'))}"
       data-scale="${scale}"${done ? ' data-done' : ''}>${cartonSvg({ sizeCm: box.sizeCm, lines: boxLines(box, products), done, scale })}</div>`;
     const kg = box.weightKg != null ? `${kilos(box.weightKg)} kg` : '—';
+    const dimensions = boxDimensions(box);
+    const dimensionText = dimensions ? `${T('长', 'L')} ${dimensions[0]} · ${T('宽', 'W')} ${dimensions[1]} · ${T('高', 'H')} ${dimensions[2]}` : '—';
     const stats = compact
       ? `<div class="bx-stats"><span>${T(`<b>${units}</b> 件`, `<b>${units}</b> units`)}</span><span>${kg}</span></div>`
-      : `<div class="bx-stats"><span>${T(`<b>${units}</b> 件`, `<b>${units}</b> units`)}</span><span>${esc(box.sizeCm || '—')}</span>
+      : `<div class="bx-stats"><span>${T(`<b>${units}</b> 件`, `<b>${units}</b> units`)}</span><span class="bx-dimensions">${esc(dimensionText)}</span>
         <span>${volume != null ? cubic(volume) : '—'}</span><span>${kg}</span></div>`;
     const label = `<div class="bx-label"><span class="c3">${T('箱唛', 'Label')}</span>${boxLabel(box, index, files, labelRec)}</div>`;
     const reason = blocked ? `<div class="bx-reason">${esc(reasons[blocked] ?? '')}</div>` : '';
     const panel = edit?.(box) || readOnly(box, products, compact ? label : '', note);
     const classes = ['bx', done && 'done', box.status === 'returned' && 'returned', blocked && 'blocked', edit && 'editable'].filter(Boolean).join(' ');
-    return `<article class="${classes}" data-bx><div class="bx-main">${head}${art}${stats}${reason || (compact ? '' : label)}</div>
+    return `<article class="${classes}" data-bx>${head}<div class="bx-main">${art}${stats}${reason || (compact ? '' : label)}</div>
       <div class="bx-more" hidden>${panel}</div></article>`;
   });
   if (add) {
@@ -157,18 +162,29 @@ export function boxCards(boxes, options) {
   return `<div class="bx-grid${compact ? ' compact' : ''}">${cards.join('')}</div>`;
 }
 
-// The read-only side of an opened card: products, size, volume, weight and, on compact cards, the label.
+// The read-only side of an opened card, grouped as in the inventory list: the contents joined by an accent line,
+// then size and weight in one column (the volume follows the size it is worked out from; the weight is entered by hand).
 function readOnly(box, products, label, note) {
   const rows = box.items.map((item) => {
     const product = products[item.productId];
-    return `<tr><td class="mono">${esc(product?.code ?? '?')}</td><td class="c3">${esc(product ? categoryName(product) : '')}</td><td class="num">${item.quantity}</td></tr>`;
+    return `<div class="bx-row"><span class="bx-code mono">${esc(product?.code ?? '?')}</span><span class="bx-cat">${esc(product ? categoryName(product) : '')}</span>
+      <span class="bx-qty"><i>×</i>${item.quantity}</span></div>`;
   }).join('');
-  const units = boxUnits(box);
+  const count = box.items.length;
   const volume = boxVolume(box);
-  const fact = (name, value) => `<div class="bx-fact"><span>${name}</span>${value}</div>`;
-  return `<div class="bx-detail"><table class="bx-items"><thead><tr><th>${T('型号', 'Code')}</th><th>${T('分类', 'Category')}</th><th class="num">${T('数量', 'Quantity')}</th></tr></thead>
-    <tbody>${rows}</tbody><tfoot><tr><td>${T('合计', 'Total')}</td><td></td><td class="num">${T(`<b>${units}</b> 件`, `<b>${units}</b> units`)}</td></tr></tfoot></table>
-    <div class="bx-facts">${fact(T('尺寸', 'Size'), box.sizeCm ? `${esc(box.sizeCm)} cm` : '—')}${fact(T('体积', 'Volume'), volume != null ? cubic(volume) : '—')}
-    ${fact(T('重量', 'Weight'), box.weightKg != null ? `${kilos(box.weightKg)} kg` : '—')}</div>${label}
-    <div class="bx-foot"><span class="c3 t-xs">${esc(note)}</span><span class="grow"></span><button type="button" class="btn sm" data-action="bx-toggle">${T('收起', 'Close')}</button></div></div>`;
+  const dimensions = boxDimensions(box);
+  const measure = (name, value, kind = '') => `<div class="bx-measure${kind ? ` ${kind}` : ''}"><span>${name}</span><b>${value}</b></div>`;
+  const measures = [
+    measure(T('长（cm）', 'Length (cm)'), dimensions?.[0] ?? '—'),
+    measure(T('宽（cm）', 'Width (cm)'), dimensions?.[1] ?? '—'),
+    measure(T('高（cm）', 'Height (cm)'), dimensions?.[2] ?? '—'),
+    measure(`${T('体积（m³）', 'Volume (m³)')}<em>${T('自动计算', 'auto')}</em>`, volume != null ? cubicValue(volume) : '—', 'derived'),
+    measure(T('重量（kg）', 'Weight (kg)'), box.weightKg != null ? kilos(box.weightKg) : '—', 'weighed'),
+  ].join('');
+  const section = (title, aside = '') => `<div class="bx-sec"><span>${title}</span>${aside}</div>`;
+  const productCount = T(`<b>${count}</b> 个产品`, `<b>${count}</b> ${count === 1 ? 'product' : 'products'}`);
+  const notice = note ? `<span class="bx-note">${ic('info', 13)}${esc(note)}</span>` : '';
+  return `<div class="bx-detail"><div class="bx-group bx-tree">${section(T('箱内产品', 'Contents'), `<span class="bx-sec-aside">${productCount}</span>`)}<div class="bx-list">${rows}</div></div>
+    <div class="bx-group">${section(T('尺寸与重量', 'Size & weight'))}<div class="bx-list">${measures}</div></div>${label}
+    <div class="bx-foot">${notice}<span class="grow"></span><button type="button" class="btn sm" data-action="bx-toggle">${T('收起', 'Close')}</button></div></div>`;
 }

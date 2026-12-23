@@ -5,52 +5,12 @@ import { choose, esc, page, pageName, stack } from './shared.js';
 
 const databaseTableNames = {
   audit: '审计日志', files: '文件', order_fields: '工单自定义列', order_field_values: '工单自定义值', products: '产品', receipts: '收货记录',
-  records: '工单、任务和申请', sessions: '登录会话', settings: '设置', settlements: '结算明细', stock_lines: '库存明细', stock_processing: '库存处理',
+  records: '工单、任务和申请', sessions: '登录会话', settings: '设置', stock_lines: '库存明细', stock_processing: '库存处理',
   users: '账户', warehouses: '仓库',
 };
 let databaseGrid;
-// SUP-08: each editable column saves through the API used by the business screen.
-const databaseEdits = {
-  products: {
-    editors: { code: 'input', category: 'input', category_zh: 'input' },
-    save: (row) => api('/products/' + row.id, { method: 'PATCH', data: { code: row.code, category: row.category, categoryZh: row.category_zh } }),
-  },
-  warehouses: {
-    editors: { street1: 'input', street2: 'input', city: 'input', region: 'input', postal_code: 'input' },
-    save: (row) => api('/warehouses/' + row.id, {
-      method: 'PATCH', data: { street1: row.street1, street2: row.street2, city: row.city, region: row.region, postalCode: row.postal_code },
-    }),
-  },
-  users: {
-    editors: { alias: 'input', active: 'tickCross' },
-    allows: (row, field) => field === 'alias' || row.role !== 'superAdmin',
-    save: (row, field) => api('/people/' + row.id, { method: 'PATCH', data: field === 'alias' ? { alias: row.alias } : { active: row.active === 1 } }),
-  },
-  stock_lines: {
-    editors: { notes: 'textarea', settled: 'tickCross', multiple_returns: 'tickCross' },
-    save: (row, field) => api('/stock-lines/' + row.id, {
-      method: 'PATCH', data: field === 'notes' ? { notes: row.notes } : { [field === 'settled' ? 'settled' : 'multipleReturns']: row[field] === 1 },
-    }),
-  },
-  order_field_values: {
-    editors: { value: 'input' },
-    save: (row) => api(`/records/${row.record_id}/fields`, { method: 'PUT', data: { fieldId: row.field_id, value: row.value } }),
-  },
-};
-const databaseEditorParams = {
-  input: {}, textarea: { enterSubmit: true, shiftEnterNewLine: true }, tickCross: { trueValue: 1, falseValue: 0 },
-};
-function databaseColumn(table, name) {
-  const edit = databaseEdits[table];
-  const editor = edit?.editors[name];
-  // A row's own id is hidden by default; every cell shows the stored value (SUP-07).
-  const base = { title: name, field: name, ...(name === 'id' ? { visible: false } : {}) };
-  if (!editor) return base;
-  return {
-    ...base, editor, cssClass: 'db-editable', editorParams: databaseEditorParams[editor],
-    editable: (cell) => edit.allows?.(cell.getRow().getData(), name) ?? true,
-  };
-}
+// SUP-07: the page is read only; a row's own id is hidden by default and every cell shows the stored value.
+const databaseColumn = (name) => ({ title: name, field: name, ...(name === 'id' ? { visible: false } : {}) });
 function databaseCell(cell) {
   const value = cell.getValue();
   const element = document.createElement('span');
@@ -103,7 +63,6 @@ export async function database(_actor, raw = '') {
     <div class="card-h"><span class="mono c3" data-db-detail-label></span>
       <button class="icon-btn" type="button" data-db-detail-close aria-label="${T('关闭', 'Close')}">${ic('x', 16)}</button></div>
     <pre class="db-detail-value" data-db-detail-value></pre></section>`;
-  const failure = '<div class="form-error" role="alert" data-db-error hidden></div>';
   const offset = (data.page - 1) * data.pageSize;
   const mount = async (root) => {
     const element = root.querySelector('[data-db-grid]');
@@ -112,9 +71,8 @@ export async function database(_actor, raw = '') {
     databaseGrid?.destroy();
     databaseGrid = new TabulatorFull(element, {
       data: data.rows,
-      columns: data.columns.map((name) => databaseColumn(data.table, name)),
+      columns: data.columns.map(databaseColumn),
       columnDefaults: { formatter: databaseCell, headerSort: false, maxInitialWidth: 320, minWidth: 48 },
-      editTriggerEvent: 'dblclick',
       rowHeader: {
         title: '#', headerSort: false, resizable: false, frozen: true, hozAlign: 'right', cssClass: 'db-rownum',
         formatter: (cell) => {
@@ -132,7 +90,6 @@ export async function database(_actor, raw = '') {
       persistenceID: 'database-' + data.table,
     });
     const panel = root.querySelector('[data-db-detail]');
-    const error = root.querySelector('[data-db-error]');
     let active;
     databaseGrid.on('tableBuilt', () => {
       revealScrollbars(root.querySelector('.dbody'));
@@ -148,24 +105,6 @@ export async function database(_actor, raw = '') {
       }));
     });
     databaseGrid.on('rowResized', (row) => row.getElement().classList.add('db-row-tall'));
-    databaseGrid.on('cellEdited', async (cell) => {
-      const grid = databaseGrid;
-      error.hidden = true;
-      try {
-        await databaseEdits[data.table].save(cell.getRow().getData(), cell.getField());
-        const fresh = await api('/database?' + new URLSearchParams({ table: data.table, page: String(data.page) }));
-        if (grid !== databaseGrid) return;
-        const scroller = root.querySelector('.dbody');
-        const { scrollLeft = 0, scrollTop = 0 } = scroller ?? {};
-        await grid.replaceData(fresh.rows);
-        scroller?.scrollTo(scrollLeft, scrollTop);
-      } catch (problem) {
-        if (grid !== databaseGrid) return;
-        cell.restoreOldValue();
-        error.textContent = `${cell.getField()}: ${problem.message}`;
-        error.hidden = false;
-      }
-    });
     databaseGrid.on('cellClick', (event, cell) => {
       const field = cell.getField();
       if (field === undefined) return;
@@ -175,13 +114,12 @@ export async function database(_actor, raw = '') {
       panel.querySelector('[data-db-detail-label]').textContent = `${field} · #${offset + cell.getRow().getPosition()}`;
       panel.querySelector('[data-db-detail-value]').textContent = databaseValue(cell.getValue());
       panel.hidden = false;
-      // Scrolling between the two clicks of a double-click would move an editable cell away from the pointer.
-      if (!active.classList.contains('tabulator-editable')) panel.scrollIntoView({ block: 'nearest' });
+      panel.scrollIntoView({ block: 'nearest' });
     });
     panel.querySelector('[data-db-detail-close]').addEventListener('click', () => {
       panel.hidden = true;
       active?.classList.remove('db-cell-active');
     });
   };
-  return page(pageName('database'), stack(`<div class="db-controls">${select}${pager}</div>${failure}<div class="db-grid" data-db-grid></div>${detail}`), { mount });
+  return page(pageName('database'), stack(`<div class="db-controls">${select}${pager}</div><div class="db-grid" data-db-grid></div>${detail}`), { mount });
 }

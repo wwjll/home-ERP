@@ -90,10 +90,10 @@ export function scheduledAt(now: number, every: 1 | 7) {
 }
 
 type Row = Record<string, unknown>;
-const jsonColumns: Record<string, string[]> = { records: ['details'], stock_processing: ['steps'], audit: ['payload'] };
-const accountColumns = ['id', 'username', 'alias', 'role', 'active', 'language', 'theme', 'default_warehouse_id', 'email'];
+const jsonColumns: Record<string, string[]> = { records: ['details'], stock_processing: ['steps'] };
+const accountColumns = ['id', 'username', 'alias', 'role', 'active', 'language', 'theme', 'email'];
 
-// BKP-05: a partner's own rows from one snapshot, following the same visibility as the API (FILE-03, visibleRecord).
+// BKP-05: a partner's own rows from one snapshot, following the same visibility as the API (FILE-03, visibleRecord); no audit entries (AUD-03).
 async function partnerExport(path: string, userId: string) {
   const client = createClient({ url: pathToFileURL(path).href });
   try {
@@ -106,31 +106,30 @@ async function partnerExport(path: string, userId: string) {
         return [column, jsonColumns[name]?.includes(column) && typeof value === 'string' ? JSON.parse(value) : value];
       })));
     };
-    const all = Object.fromEntries(await Promise.all(['users', 'warehouses', 'products', 'receipts', 'stock_processing', 'stock_lines',
-      'settlements', 'records', 'order_fields', 'order_field_values', 'files', 'audit'].map(async (name) => [name, await read(name)] as const)));
+    const all = Object.fromEntries(await Promise.all(['users', 'warehouses', 'products', 'receipts', 'receipt_items', 'stock_processing', 'stock_lines',
+      'records', 'order_fields', 'order_field_values', 'files'].map(async (name) => [name, await read(name)] as const)));
     const homes = all.warehouses.filter((row) => row.partner_id === userId);
     const homeIds = new Set(homes.map((row) => row.id));
     const atHome = (row: Row) => homeIds.has(row.warehouse_id);
+    const receipts = all.receipts.filter(atHome);
+    const receiptIds = new Set(receipts.map((row) => row.id));
     const records = all.records.filter((row) => row.kind === 'outboundOrder' ? atHome(row) : row.owner_id === userId);
     const recordIds = new Set(records.map((row) => row.id));
     const fields = all.order_fields.filter((row) => row.visibility !== 'admin' && (row.warehouse_id == null || atHome(row)));
     const fieldIds = new Set(fields.map((row) => row.id));
-    const tables: Record<string, Row[]> = {
+    return {
       users: all.users.filter((row) => row.id === userId).map((row) => Object.fromEntries(accountColumns.filter((key) => key in row).map((key) => [key, row[key]]))),
       warehouses: homes,
       products: all.products,
-      receipts: all.receipts.filter(atHome),
+      receipts,
+      receipt_items: all.receipt_items.filter((row) => receiptIds.has(row.receipt_id)),
       stock_processing: all.stock_processing.filter(atHome),
       stock_lines: all.stock_lines.filter(atHome),
-      settlements: all.settlements.filter(atHome),
       records,
       order_fields: fields,
       order_field_values: all.order_field_values.filter((row) => recordIds.has(row.record_id) && fieldIds.has(row.field_id)),
       files: all.files.filter((row) => recordIds.has(row.rec)).map(({ storage_key: _key, ...row }) => row),
     };
-    const ids = new Set<unknown>(Object.values(tables).flat().map((row) => row.id).filter((id) => id != null));
-    tables.audit = all.audit.filter((row) => ids.has(row.record_id));
-    return tables;
   } finally {
     client.close();
   }

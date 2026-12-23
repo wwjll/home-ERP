@@ -9,7 +9,7 @@ import { configureBackups, overflow, scheduledAt } from '../src/backups.ts';
 import { openDatabase } from '../src/database.ts';
 import { configureFileStore } from '../src/file-store.ts';
 import { hashPassword } from '../src/password.ts';
-import { audit, files, products, records, stockLines, users, warehouses } from '../src/schema.ts';
+import { audit, files, products, receiptItems, receipts, records, stockLines, users, warehouses } from '../src/schema.ts';
 
 const mb = 1024 * 1024;
 
@@ -35,7 +35,7 @@ async function fixture(t) {
   const productId = randomUUID();
   await db.insert(products).values({ id: productId, code: 'F5' });
   const ids = { task: randomUUID(), order: randomUUID(), otherOrder: randomUUID() };
-  const order = { kind: 'outboundOrder', notes: '', state: 'draft', details: { destination: 'YYZ', tracking: '', items: [] }, createdAt: 1, updatedAt: 1 };
+  const order = { kind: 'outboundOrder', notes: '', state: 'completed', details: { destination: 'YYZ', items: [] }, createdAt: 1, updatedAt: 1 };
   await db.insert(records).values([
     { id: ids.task, kind: 'task', warehouseId: home, ownerId: people.partner, title: 'Task', notes: '', state: 'assigned',
       details: { rewardCents: 100, currency: 'CAD' }, createdAt: 1, updatedAt: 1 },
@@ -74,7 +74,7 @@ async function fixture(t) {
     return Object.assign(call, { raw });
   }
   const [partner, other, admin] = await Promise.all(['partner', 'other', 'admin'].map(login));
-  return { db, ids, old, people, partner, other, admin, backupTick, home };
+  return { db, ids, old, people, partner, other, admin, backupTick, home, away, productId };
 }
 
 test('the document cap clears the oldest uploads, after confirmation when lowered', async (t) => {
@@ -114,7 +114,21 @@ test('the document cap clears the oldest uploads, after confirmation when lowere
 });
 
 test('backups: admins take and download the snapshot, partners get only their own rows', async (t) => {
-  const { ids, people, partner, other, admin, backupTick, home } = await fixture(t);
+  const { db, ids, people, partner, other, admin, backupTick, home, away, productId } = await fixture(t);
+  // RCV-02: the receipt row keeps the first product and the total; its items hold the quantity per product.
+  const secondProduct = randomUUID();
+  await db.insert(products).values({ id: secondProduct, code: 'P2' });
+  const [receipt, otherReceipt] = [randomUUID(), randomUUID()];
+  const received = { productId, kind: 'purchase', notes: '', createdAt: 1 };
+  await db.insert(receipts).values([
+    { ...received, id: receipt, warehouseId: home, quantity: 65, createdBy: people.partner },
+    { ...received, id: otherReceipt, warehouseId: away, quantity: 7, createdBy: people.other },
+  ]);
+  await db.insert(receiptItems).values([
+    { id: randomUUID(), receiptId: receipt, productId, quantity: 40 },
+    { id: randomUUID(), receiptId: receipt, productId: secondProduct, quantity: 25 },
+    { id: randomUUID(), receiptId: otherReceipt, productId, quantity: 7 },
+  ]);
   await partner('POST', '/backups', undefined, 403);
   const backup = await admin('POST', '/backups', undefined, 201);
   assert.match(backup.name, /^home-erp-[0-9a-f]{12}-.+\.sqlite$/);
@@ -135,10 +149,15 @@ test('backups: admins take and download the snapshot, partners get only their ow
   assert.deepEqual(tables.records.map((row) => row.id).sort(), [ids.task, ids.order].sort());
   assert.deepEqual(tables.records.find((row) => row.id === ids.task).details, { rewardCents: 100, currency: 'CAD' });
   assert.ok(tables.stock_lines.every((row) => row.warehouse_id === home));
+  assert.deepEqual(tables.receipts.map((row) => row.id), [receipt]);
+  assert.deepEqual(tables.receipt_items.map((row) => [row.receipt_id, row.product_id, row.quantity]),
+    [[receipt, productId, 40], [receipt, secondProduct, 25]]);
   assert.equal(tables.files.length, 60);
   assert.ok(tables.files.every((row) => !('storage_key' in row)));
+  assert.equal('audit' in tables, false);
   const theirs = await (await other.raw('GET', '/backups/' + backup.name)).json();
   assert.deepEqual(theirs.tables.records.map((row) => row.id), [ids.otherOrder]);
+  assert.deepEqual(theirs.tables.receipt_items.map((row) => [row.receipt_id, row.quantity]), [[otherReceipt, 7]]);
 
   // Nothing changed since the backup: no scheduled backup. Switching to "on change" is a change; it is taken ten minutes later.
   assert.equal(await backupTick(), null);

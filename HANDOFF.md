@@ -6,8 +6,8 @@ Local setup notes and remaining questions.
 
 - Repo: `/home/wwjll/home-ERP` in WSL `Ubuntu-26.04`; from Windows:
   `\\wsl.localhost\Ubuntu-26.04\home\wwjll\home-ERP`. Git repo on branch
-  `main` with no remote. No global git identity is set, so commit with
-  `git -c user.name=... -c user.email=... commit`.
+  `main`; the remote `origin` is on GitHub. The commit identity is set in
+  this repo's git config.
 - Edit with `apply_patch` on the UNC path (one `*** Update File` block per
   file, hunks in file order).
 - Short commands: `wsl -d Ubuntu-26.04 -- bash -lc "cd ~/home-ERP && ..."`.
@@ -39,15 +39,15 @@ Local setup notes and remaining questions.
 
 ## Rules (from AGENTS.md)
 
-- Docs are English and are updated before code (`docs/01-requirements/prd.md`,
-  `docs/02-design/*`). Use glossary terms.
-- Screen, navigation or lifecycle changes: update
-  `prototypes/ui-v01/js/machines.js`, then run
-  `node prototypes/ui-v01/tools/gen-interaction-map.js`.
+- Docs are English and are updated before code (`docs/business/prd.md` and
+  the requirement files it lists, with their Design sections). Use glossary
+  terms.
+- Screen, navigation or lifecycle changes: update the requirement rows and
+  the Design sections (`docs/ui/style.md` for screens; the prototype was
+  deleted 2026-12-21).
 - Reply to the user in Chinese, concisely. Do not stop after a progress
   sentence: keep calling tools until the task is done, then summarize.
 
 ## Still open with the user
 
-- Receipt tracking number (RCV-02) is not stored.
 - Which commercial warehouse batches A and B went to.

@@ -1,6 +1,5 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
-import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 
 export const users = sqliteTable('users', {
   id: text().primaryKey(),
@@ -13,8 +12,6 @@ export const users = sqliteTable('users', {
   lockedUntil: integer('locked_until'),
   language: text({ enum: ['en', 'zh'] }),
   theme: text({ enum: ['system', 'light', 'dark'] }).notNull().default('system'),
-  // INV-09: the warehouse the inventory page opens with.
-  defaultWarehouseId: text('default_warehouse_id').references((): AnySQLiteColumn => warehouses.id, { onDelete: 'set null' }),
   // AUTH-11: the verified sign-in email, stored in lower case.
   email: text(),
 }, (table) => [uniqueIndex('users_email').on(table.email)]);
@@ -79,6 +76,18 @@ export const receipts = sqliteTable('receipts', {
   imported: integer({ mode: 'boolean' }).notNull().default(false),
 }, (table) => [check('receipt_quantity', sql`${table.quantity} > 0`)]);
 
+// RCV-02: one receipt can contain several product rows. The legacy product and
+// quantity columns on receipts remain as a summary for existing exports.
+export const receiptItems = sqliteTable('receipt_items', {
+  id: text().primaryKey(),
+  receiptId: text('receipt_id').notNull().references(() => receipts.id, { onDelete: 'cascade' }),
+  productId: text('product_id').notNull().references(() => products.id),
+  quantity: integer().notNull(),
+}, (table) => [
+  uniqueIndex('receipt_items_receipt_product').on(table.receiptId, table.productId),
+  check('receipt_item_quantity', sql`${table.quantity} > 0`),
+]);
+
 export const processing = sqliteTable('stock_processing', {
   id: text().primaryKey(),
   warehouseId: text('warehouse_id').notNull().references(() => warehouses.id),
@@ -102,11 +111,11 @@ export type ShipmentBatch = {
   boxes: (Box & { id: string; status: 'processing' | 'completed' | 'returned' })[];
 };
 export type ShippingPlan = {
-  destination: string; tracking: string; items: OrderLine[]; boxes: PackedBox[]; batches: ShipmentBatch[];
+  destination: string; items: OrderLine[]; boxes: PackedBox[]; batches: ShipmentBatch[];
 };
 export type RecordDetails =
   | ShippingPlan
-  | { destination: string; tracking: string; items: OrderLine[]; boxes?: Box[]; inboundNumber?: string }
+  | { destination: string; items: OrderLine[]; boxes?: Box[]; inboundNumber?: string }
   | { due?: string; referenceUrl?: string; result?: string; rewardCents: number; currency: string; stockLineIds?: string[] }
   | { category: 'reimbursement' | 'workClaim'; requestedCents: number; currency: string; date: string; approvedCents?: number };
 
@@ -135,7 +144,6 @@ export const stockLines = sqliteTable('stock_lines', {
   quantity: integer().notNull(),
   status: text({ enum: stockStatuses }).notNull(),
   settled: integer({ mode: 'boolean' }).notNull().default(false),
-  multipleReturns: integer('multiple_returns', { mode: 'boolean' }).notNull().default(false),
   notes: text().notNull().default(''),
   createdAt: integer('created_at').notNull(),
 }, (table) => [
@@ -144,15 +152,6 @@ export const stockLines = sqliteTable('stock_lines', {
   check('stock_line_quantity', sql`${table.quantity} > 0`),
 ]);
 
-export const settlements = sqliteTable('settlements', {
-  id: text().primaryKey(),
-  recordId: text('record_id').notNull().unique().references(() => records.id),
-  warehouseId: text('warehouse_id').notNull().references(() => warehouses.id),
-  amountCents: integer('amount_cents').notNull(),
-  currency: text().notNull(),
-  createdAt: integer('created_at').notNull(),
-}, (table) => [check('settlement_amount', sql`${table.amountCents} > 0`)]);
-
 export const orderFields = sqliteTable('order_fields', {
   id: text().primaryKey(),
   name: text().notNull(),
@@ -160,7 +159,7 @@ export const orderFields = sqliteTable('order_fields', {
   normalizedName: text('normalized_name').notNull(),
   scope: text().notNull(),
   warehouseId: text('warehouse_id').references(() => warehouses.id),
-  visibility: text({ enum: ['admin', 'view', 'edit'] }).notNull(),
+  visibility: text({ enum: ['admin', 'view'] }).notNull(),
 }, (table) => [uniqueIndex('order_fields_scope_name').on(table.scope, table.normalizedName)]);
 
 export const orderFieldValues = sqliteTable('order_field_values', {

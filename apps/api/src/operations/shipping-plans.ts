@@ -11,20 +11,23 @@ import type { PackedBox, ShipmentBatch, ShippingPlan } from '../schema.ts';
 import { body, idInput, importInput, required } from '../validation.ts';
 import type { StockChange } from './packing.ts';
 import { boxInput, boxLines, moveBox, orderTotals, packBoxes } from './packing.ts';
-import { getRecord, importTime, requireAdmin, requirePartner, warehouseFor } from './shared.ts';
+import { getRecord, importTime, requirePartner, warehouseFor } from './shared.ts';
 import type { RecordRow } from './shared.ts';
 
 const fields = z.object({
-  title: required(120), notes: z.string().trim().max(4000), destination: z.string().trim().max(200), tracking: z.string().trim().max(100),
+  title: required(120), notes: z.string().trim().max(4000), destination: z.string().trim().max(200),
 }).strict();
 const createInput = fields.extend({
-  notes: fields.shape.notes.default(''), destination: fields.shape.destination.default(''), tracking: fields.shape.tracking.default(''),
+  notes: fields.shape.notes.default(''), destination: fields.shape.destination.default(''),
   warehouseId: idInput, boxes: z.array(boxInput).min(1).max(100), importedAt: importInput,
 });
 const editInput = fields.partial().refine(input => Object.keys(input).length > 0, 'Nothing to change');
 const batchInput = z.object({
   name: required(120), date: z.iso.date().optional(),
   boxIds: z.array(idInput).min(1).max(100).refine(ids => new Set(ids).size === ids.length, 'Select each box once'),
+}).strict();
+const editBatchInput = z.object({
+  name: required(120), date: z.union([z.iso.date(), z.literal('')]).optional(), inboundNumber: z.string().trim().max(100).optional(),
 }).strict();
 const completeBatchInput = z.object({ confirmed: z.literal(true), boxIds: batchInput.shape.boxIds }).strict();
 const selectionInput = completeBatchInput.extend({
@@ -111,14 +114,14 @@ export function createShippingPlanRoutes(db: Database, write: Write) {
     const actor = context.get('actor');
     requirePartner(actor);
     const input = await body(context, createInput);
-    const { warehouseId, title, notes, destination, tracking } = input;
+    const { warehouseId, title, notes, destination } = input;
     const id = randomUUID();
     await write(async () => {
       const warehouse = await warehouseFor(db, actor, warehouseId);
       const at = importTime(actor, input.importedAt);
       const time = at ?? Date.now();
       const { boxes, statements } = await packBoxes(db, { id, warehouseId }, input.boxes);
-      const details: ShippingPlan = { destination, tracking, boxes, batches: [], items: orderTotals(boxes) };
+      const details: ShippingPlan = { destination, boxes, batches: [], items: orderTotals(boxes) };
       await db.batch([
         db.insert(records).values({
           id, kind: 'outboundOrder', ownerId: warehouse.partnerId, warehouseId, title, notes, state: 'planned',
@@ -139,13 +142,12 @@ export function createShippingPlanRoutes(db: Database, write: Write) {
     const input = await body(context, editInput);
     await write(async () => {
       const row = await getPlan(db, actor, context.req.param('id'));
-      const { title, notes, details: { destination, tracking } } = row;
-      const from = { title, notes, destination, tracking };
+      const { title, notes, details: { destination } } = row;
+      const from = { title, notes, destination };
       const to = { ...from, ...input };
       row.title = to.title;
       row.notes = to.notes;
       row.details.destination = to.destination;
-      row.details.tracking = to.tracking;
       await save(actor, row, 'editPlan', updatePayload(from, to));
     });
     return context.json({ ok: true });
@@ -212,13 +214,35 @@ export function createShippingPlanRoutes(db: Database, write: Write) {
     return context.json({ id }, 201);
   });
 
+  // OUT-08 and CF-10: the partner, or an admin acting as one, changes a batch's name, date or inbound number in any state (2026-12-21).
+  app.patch('/:id/batches/:batchId', async context => {
+    const actor = context.get('actor');
+    requirePartner(actor);
+    const { name, date, inboundNumber } = await body(context, editBatchInput);
+    const { id, batchId } = context.req.param();
+    await write(async () => {
+      const row = await getPlan(db, actor, id);
+      const batch = row.details.batches.find(batch => batch.id === batchId);
+      if (!batch) fail(404, 'Shipment batch not found');
+      const from = { name: batch.name, date: batch.date ?? '', inboundNumber: batch.inboundNumber ?? '' };
+      const to = { name, date: date ?? from.date, inboundNumber: inboundNumber ?? from.inboundNumber };
+      batch.name = to.name;
+      if (to.date) batch.date = to.date;
+      else delete batch.date;
+      if (to.inboundNumber) batch.inboundNumber = to.inboundNumber;
+      else delete batch.inboundNumber;
+      await save(actor, row, 'editBatch', updatePayload(from, to, { batchId }));
+    });
+    return context.json({ ok: true });
+  });
+
   // All three entry points check the live batch and commit the selection exactly once.
   async function changeBoxes(actor: Actor, id: string, batchId: string, input: {
     boxIds: string[]; action: 'complete' | 'return' | 'restore'; confirmed?: boolean;
     from?: BatchBox['status']; updatedAt?: number; all?: boolean; single?: boolean;
   }) {
     const { action, boxIds } = input;
-    if (action === 'complete') requireAdmin(actor);
+    requirePartner(actor);
     return write(async () => {
       const row = await getPlan(db, actor, id);
       const batch = row.details.batches.find(batch => batch.id === batchId);
@@ -236,11 +260,7 @@ export function createShippingPlanRoutes(db: Database, write: Write) {
         if (from !== 'returned') fail(409, 'Box is not returned');
       } else {
         if (from === 'returned' || (action === 'complete' && from !== 'processing')) fail(409, 'Box already processed');
-        if (action === 'return' && from === 'processing') requirePartner(actor);
-        if (from === 'completed') {
-          requireAdmin(actor);
-          if (!input.confirmed) fail(400, 'Confirm the goods are still in the warehouse before restoring boxed stock');
-        }
+        if (from === 'completed' && !input.confirmed) fail(400, 'Confirm the goods are still in the warehouse before restoring boxed stock');
       }
       const to = action === 'restore' ? 'processing' : action === 'complete' ? 'completed' : 'returned';
       const active = activeAssignments(row.details);

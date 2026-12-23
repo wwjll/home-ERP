@@ -113,6 +113,41 @@
       "when": 1797544928148,
       "tag": "0015_storage_caps",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1797742572898,
+      "tag": "0016_drop_multiple_returns",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1797744851737,
+      "tag": "0017_soft_paper_doll",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1797895470674,
+      "tag": "0018_drop_settlements",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1797896307937,
+      "tag": "0019_robust_nick_fury",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1797990020649,
+      "tag": "0020_drop_tracking",
+      "breakpoints": true
     }
   ]
 }

@@ -9,4 +9,4 @@ node_modules/
 *.sqlite-shm
 *.sqlite-wal
 .obsidian/
-docs/03-data/real/
+docs/data/real/

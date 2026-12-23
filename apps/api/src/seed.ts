@@ -8,7 +8,7 @@ process.umask(0o077);
 // DEV-02: SEED_SOURCE picks the seed folder, test data by default.
 const sourceName = process.env.SEED_SOURCE || 'test';
 if (sourceName !== 'test' && sourceName !== 'real') throw new Error('SEED_SOURCE must be test or real');
-const source = new URL(`../../../docs/03-data/${sourceName}/`, import.meta.url);
+const source = new URL(`../../../docs/data/${sourceName}/`, import.meta.url);
 const directory = dataDirectory();
 if (process.argv.includes('--reset')) {
   for (const suffix of ['', '-wal', '-shm']) rmSync(join(directory, 'home-erp.sqlite' + suffix), { force: true });

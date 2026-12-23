@@ -9,7 +9,6 @@ import type { Actor, Database, Write } from './database.ts';
 import { fail } from './errors.ts';
 import type { FileStore } from './file-store.ts';
 import { getRecord, isFinal, requireAdmin } from './operations/shared.ts';
-import { can } from './permissions.ts';
 import { files, records } from './schema.ts';
 import type { Box } from './schema.ts';
 import { capBytes, readStorageSettings } from './storage-settings.ts';
@@ -130,8 +129,10 @@ export function createFiles(db: Database, write: Write, storage: FileStore) {
     const id = randomUUID();
     const result = await write(async () => {
       const record = await getRecord(db, actor, input.rec);
-      const editCompleted = record.kind === 'outboundOrder' && record.state === 'completed' && can(actor, 'orders.editCompleted');
+      // OUT-07: a completed outbound order takes new box labels from its partner or an admin acting as one (2026-12-21).
+      const editCompleted = record.kind === 'outboundOrder' && record.state === 'completed' && !isAdmin(actor);
       if (record.kind !== input.entity || (isFinal(record) && !editCompleted)) fail(409, 'Attachments cannot be uploaded to this record');
+      if (record.kind === 'outboundOrder' && boxKey === undefined) fail(400, 'Outbound orders take files only as box labels');
       const count = await db.$count(files, and(eq(files.rec, record.id), eq(files.state, 'stored')));
       if ('category' in record.details && record.details.category === 'reimbursement') {
         if (input.category !== 'evidence' || !contentType.startsWith('image/')) fail(400, 'Upload a reimbursement evidence image');

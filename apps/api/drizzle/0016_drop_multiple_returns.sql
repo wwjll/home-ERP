@@ -1,0 +1,1 @@
+ALTER TABLE `stock_lines` DROP COLUMN `multiple_returns`;

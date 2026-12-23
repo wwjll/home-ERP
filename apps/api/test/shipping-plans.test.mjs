@@ -8,7 +8,7 @@ import { createApp } from '../src/app.ts';
 import { openDatabase } from '../src/database.ts';
 import { configureFileStore } from '../src/file-store.ts';
 import { hashPassword } from '../src/password.ts';
-import { products, stockLines, users, warehouses } from '../src/schema.ts';
+import { products, records, stockLines, users, warehouses } from '../src/schema.ts';
 
 const warehouseId = randomUUID();
 const otherWarehouse = randomUUID();
@@ -38,7 +38,7 @@ async function fixture(t) {
   const stock = { warehouseId, productId, status: 'available' };
   await db.insert(stockLines).values([
     { ...stock, id: randomUUID(), quantity: 5, createdAt: 1, settled: true, notes: 'old' },
-    { ...stock, id: randomUUID(), quantity: 10, createdAt: 2, multipleReturns: true, notes: 'new' },
+    { ...stock, id: randomUUID(), quantity: 10, createdAt: 2, notes: 'new' },
     { ...stock, id: randomUUID(), productId: secondProduct, quantity: 4, createdAt: 3 },
     { ...stock, id: randomUUID(), warehouseId: otherWarehouse, quantity: 99, createdAt: 1 },
   ]);
@@ -72,7 +72,7 @@ async function fixture(t) {
     const row = rows.find(item => item.productId === productId);
     assert.deepEqual([row.onHand, row.available, row.boxed], [onHand, available, boxed]);
   };
-  return { people, partner, other, admin, owner, inventory };
+  return { db, people, partner, other, admin, owner, inventory };
 }
 
 test('deleting a box label clears batch copies and leaves other labels intact', async t => {
@@ -109,6 +109,29 @@ test('deleting a box label clears batch copies and leaves other labels intact', 
   await admin('DELETE', '/files/' + next.id);
 });
 
+test('an outbound order takes files only as box labels', async t => {
+  const { admin, partner } = await fixture(t);
+  const { id } = await partner('POST', '/shipping-plans', plan(box(1)), 201);
+  const [boxId] = (await partner('GET', '/records/' + id)).details.boxes.map(entry => entry.id);
+  function upload(actor, category, target, expected) {
+    const data = new FormData();
+    data.set('rec', id);
+    data.set('entity', 'outboundOrder');
+    data.set('category', category);
+    if (target) data.set('box', target);
+    data.set('file', new File([Buffer.from('%PDF-1.4 test')], 'file.pdf'));
+    return actor('POST', '/files', data, expected);
+  }
+  for (const actor of [partner, admin]) {
+    await upload(actor, 'label', undefined, 400);
+    await upload(actor, 'evidence', undefined, 400);
+  }
+  await upload(partner, 'evidence', boxId, 400);
+  assert.deepEqual(await partner('GET', '/files?rec=' + id), []);
+  const label = await upload(partner, 'label', boxId, 201);
+  assert.deepEqual((await partner('GET', '/files?rec=' + id)).map(file => file.id), [label.id]);
+});
+
 test('complete batch ships only confirmed processing boxes once and keeps other batches intact', async t => {
   const { partner, admin, owner, inventory, people } = await fixture(t);
   const { id } = await partner('POST', '/shipping-plans', plan(box(1), box(2), box(3), box(4), box(2)), 201);
@@ -119,24 +142,25 @@ test('complete batch ships only confirmed processing boxes once and keeps other 
   const batch = path + '/' + first.id;
   const complete = batch + '/complete';
   const request = { confirmed: true, boxIds: [c, d] };
-  await partner('POST', complete, request, 403);
-  await admin('POST', complete, { ...request, confirmed: false }, 400);
-  await admin('POST', complete, { ...request, boxIds: [] }, 400);
-  await admin('POST', complete, { ...request, boxIds: [c, c] }, 400);
-  await admin('POST', batch + '/boxes/' + a + '/actions', { action: 'complete' });
+  await admin('POST', complete, request, 403);
+  await partner('POST', complete, { ...request, confirmed: false }, 400);
+  await partner('POST', complete, { ...request, boxIds: [] }, 400);
+  await partner('POST', complete, { ...request, boxIds: [c, c] }, 400);
+  await partner('POST', batch + '/boxes/' + a + '/actions', { action: 'complete' });
   await partner('POST', batch + '/boxes/' + b + '/actions', { action: 'return' });
   await partner('POST', path, { name: 'B', boxIds: [b, e] }, 201);
-  await admin('POST', complete, { ...request, boxIds: [b, c, d] }, 409);
-  await admin('POST', complete, { ...request, boxIds: [c, e] }, 409);
+  await partner('POST', complete, { ...request, boxIds: [b, c, d] }, 409);
+  await partner('POST', complete, { ...request, boxIds: [c, e] }, 409);
   await inventory(14, 3, 11);
-  assert.deepEqual(await admin('POST', complete, request), { completed: 2, units: 7 });
-  await owner('POST', complete, request, 409);
+  assert.deepEqual(await partner('POST', complete, request), { completed: 2, units: 7 });
+  await owner('POST', complete, request, 403);
+  await partner('POST', complete, request, 409);
   await inventory(7, 3, 4);
   const [one, two] = (await read()).batches;
   assert.deepEqual([one.state, one.completed, one.returned, two.processing], ['completed', 3, 1, 2]);
   const events = (await owner('GET', '/audit')).filter(event => event.action === 'completeBatch');
   assert.equal(events.length, 1);
-  assert.equal(events[0].actor, people.admin);
+  assert.equal(events[0].actor, people.partner);
   assert.deepEqual(events[0].payload.boxIds, [c, d]);
 });
 
@@ -150,33 +174,35 @@ test('selection actions are scoped, atomic and can reopen the original batch wit
   const url = path + '/' + batch.id + '/actions';
   const input = async (action, from, boxIds) => ({ action, from, boxIds, confirmed: true, updatedAt: (await read()).updatedAt });
   const request = await input('complete', 'processing', [a]);
-  await partner('POST', url, request, 403);
-  await admin('POST', url, { ...request, confirmed: false }, 400);
-  await admin('POST', url, { ...request, boxIds: [a, a] }, 400);
-  await admin('POST', url, { ...request, boxIds: [] }, 400);
-  assert.deepEqual(await admin('POST', url, request), { count: 1, units: 2 });
+  await admin('POST', url, request, 403);
+  await partner('POST', url, { ...request, confirmed: false }, 400);
+  await partner('POST', url, { ...request, boxIds: [a, a] }, 400);
+  await partner('POST', url, { ...request, boxIds: [] }, 400);
+  assert.deepEqual(await partner('POST', url, request), { count: 1, units: 2 });
   await inventory(13, 6, 7);
-  await admin('POST', url, await input('complete', 'processing', [b, a]), 409);
+  await partner('POST', url, await input('complete', 'processing', [b, a]), 409);
   await admin('POST', url, await input('return', 'processing', [b]), 403);
-  await partner('POST', url, await input('return', 'completed', [a]), 403);
+  await admin('POST', url, await input('return', 'completed', [a]), 403);
   await partner('POST', url, await input('return', 'processing', [b, c]));
   assert.equal((await read()).details.batches[0].state, 'completed');
   const restore = await input('restore', 'returned', [b, c]);
   await other('POST', url, restore, 404);
-  const retry = () => admin('POST', url, restore, [200, 409]);
+  await admin('POST', url, restore, 403);
+  const retry = () => partner('POST', url, restore, [200, 409]);
   assert.deepEqual((await Promise.all([retry(), retry()])).sort(), [200, 409]);
   await inventory(13, 6, 7);
   const opened = (await read()).details.batches[0];
   assert.deepEqual([opened.state, opened.completed, opened.processing], ['processing', 1, 2]);
-  await admin('POST', url, await input('return', 'completed', [a]));
+  await partner('POST', url, await input('return', 'completed', [a]));
   await partner('POST', url, await input('restore', 'returned', [a]));
   await inventory(15, 6, 9);
-  await admin('POST', url, request, 409);
-  assert.deepEqual(await admin('POST', url, await input('complete', 'processing', [a, b, c])), { count: 3, units: 9 });
+  await partner('POST', url, request, 409);
+  assert.deepEqual(await partner('POST', url, await input('complete', 'processing', [a, b, c])), { count: 3, units: 9 });
   await inventory(6, 6, 0);
   const logs = (await owner('GET', '/audit')).filter(event => event.action === 'restoreBoxes');
   assert.equal(logs.length, 2);
-  const log = logs.find(entry => entry.actor === people.admin);
+  assert.ok(logs.every(entry => entry.actor === people.partner));
+  const log = logs.find(entry => entry.payload.boxIds.length === 2);
   assert.deepEqual(log.payload.boxIds, [b, c]);
   assert.equal(log.payload.quantity, 7);
 });
@@ -196,7 +222,7 @@ test('restoration rejects released, changed or reassigned boxes without restorin
   const { updatedAt, details } = await read();
   assert.deepEqual(details.batches[0].boxes.map(entry => entry.restoreBlocked), [null, 'released', 'edited', 'assigned']);
   for (const ineligible of [b, c, d]) {
-    await admin('POST', url, { action: 'restore', from: 'returned', boxIds: [a, ineligible], updatedAt, confirmed: true }, 409);
+    await partner('POST', url, { action: 'restore', from: 'returned', boxIds: [a, ineligible], updatedAt, confirmed: true }, 409);
   }
   assert.equal((await read()).details.batches[0].returned, 4);
   await inventory(15, 8, 7);
@@ -225,38 +251,56 @@ test('per-box shipment, return, reassignment, and confirmed unpacking preserve s
   const first = await admin('POST', path + '/batches', { name: 'A', boxIds: [a, b] }, 201);
   assert.deepEqual((await read()).progress, { assigned: 2, total: 3 });
   const inbound = '/records/' + id + '/inbound-number';
-  await partner('PUT', inbound, { batchId: first.id, value: 'IB-1' });
-  await partner('PUT', inbound, { value: 'IB-1' }, 409);
+  // CF-10: the partner, or an admin acting as one, sets the inbound number; admins in their own name are refused.
+  await partner('PUT', inbound, { batchId: first.id, value: 'IB-0' });
+  await owner('PUT', inbound, { batchId: first.id, value: 'X' }, 403);
+  await admin('PUT', inbound, { batchId: first.id, value: 'IB-1' });
+  await partner('PUT', inbound, { value: 'IB-1' }, 400);
   await other('PUT', inbound, { batchId: first.id, value: 'X' }, 404);
   assert.equal((await read()).batches[0].inboundNumber, 'IB-1');
   assert.equal(typeof (await read()).batches[0].createdAt, 'number');
+  const batchPath = path + '/batches/' + first.id;
+  await owner('PATCH', batchPath, { name: 'X' }, 403);
+  await other('PATCH', batchPath, { name: 'X' }, 404);
+  await partner('PATCH', path + '/batches/' + randomUUID(), { name: 'X' }, 404);
+  await partner('PATCH', batchPath, { name: '' }, 400);
+  await partner('PATCH', batchPath, { name: 'A2', date: '2026-12-20' });
+  assert.deepEqual([(await read()).batches[0].name, (await read()).batches[0].date], ['A2', '2026-12-20']);
+  await partner('PATCH', batchPath, { name: 'A2' });
+  assert.deepEqual([(await read()).batches[0].date, (await read()).batches[0].inboundNumber], ['2026-12-20', 'IB-1']);
+  await partner('PATCH', batchPath, { name: 'A2', inboundNumber: 'IB-2' });
+  assert.equal((await read()).batches[0].inboundNumber, 'IB-2');
+  await admin('PATCH', batchPath, { name: 'A', date: '', inboundNumber: '' });
+  assert.deepEqual([(await read()).batches[0].date, (await read()).batches[0].inboundNumber], [undefined, undefined]);
+  await partner('PUT', inbound, { batchId: first.id, value: 'IB-1' });
+  await inventory(15, 5, 10);
   await partner('POST', path + '/batches', { name: 'B', boxIds: [c, b] }, 409);
   await partner('POST', path + '/boxes/' + b + '/release', { confirmed: true }, 409);
   const action = (batch, boxId) => path + '/batches/' + batch.id + '/boxes/' + boxId + '/actions';
-  await admin('POST', action(first, b), { action: 'complete' }, 403);
-  await admin('DELETE', '/auth/act-as');
   await admin('POST', action(first, b), { action: 'complete' });
+  await admin('DELETE', '/auth/act-as');
   await inventory(9, 5, 4);
   const shipped = await partner('GET', '/stock-lines?view=shipped');
-  assert.deepEqual(shipped.map(x => [x.notes, x.quantity, x.settled, x.multipleReturns]),
-    [['old', 2, true, false], ['new', 4, false, true], ['', 2, false, false]]);
-  await admin('POST', action(first, b), { action: 'complete' }, 409);
+  assert.deepEqual(shipped.map(x => [x.notes, x.quantity, x.settled]),
+    [['old', 2, true], ['new', 4, false], ['', 2, false]]);
+  await partner('POST', action(first, b), { action: 'complete' }, 409);
   await admin('POST', action(first, a), { action: 'return' }, 403);
   await partner('POST', action(first, a), { action: 'return' });
   let batch = (await read()).batches[0];
   assert.deepEqual([batch.state, batch.completed, batch.returned], ['completed', 1, 1]);
   await partner('PUT', inbound, { batchId: first.id, value: 'IB-2' }, 409);
-  await owner('PUT', inbound, { batchId: first.id, value: 'IB-2' });
+  await owner('PUT', inbound, { batchId: first.id, value: 'IB-2' }, 403);
+  await partner('PATCH', batchPath, { name: 'A', inboundNumber: 'IB-2' });
   assert.equal((await read()).batches[0].inboundNumber, 'IB-2');
-  await partner('POST', action(first, b), { action: 'return', confirmed: true }, 403);
-  await owner('POST', action(first, b), { action: 'return' }, 400);
+  await owner('POST', action(first, b), { action: 'return', confirmed: true }, 403);
+  await partner('POST', action(first, b), { action: 'return' }, 400);
   await inventory(9, 5, 4);
-  await owner('POST', action(first, b), { action: 'return', confirmed: true });
+  await partner('POST', action(first, b), { action: 'return', confirmed: true });
   await inventory(15, 5, 10);
   batch = (await read()).batches[0];
   assert.deepEqual([batch.state, batch.completed, batch.returned], ['completed', 0, 2]);
   const next = await partner('POST', path + '/batches', { name: 'B', boxIds: [b] }, 201);
-  await admin('POST', action(first, b), { action: 'complete' }, 409);
+  await partner('POST', action(first, b), { action: 'complete' }, 409);
   await partner('POST', action(next, b), { action: 'return' });
   await partner('POST', path + '/boxes/' + b + '/release', { confirmed: false }, 400);
   await partner('POST', path + '/boxes/' + b + '/release', { confirmed: true });
@@ -277,6 +321,9 @@ test('plan edits reserve only the difference and failed or concurrent writes can
   const path = '/shipping-plans/' + id;
   const read = () => partner('GET', '/records/' + id);
   const first = (await read()).details.boxes[0].id;
+  // CF-10: the inbound number of a shipment batch replaced the tracking number (2026-12-22).
+  await partner('POST', '/shipping-plans', { ...plan(box(1)), tracking: 'X' }, 400);
+  await partner('PATCH', path, { tracking: 'X' }, 400);
   await partner('PATCH', path, { title: 'New title' });
   const row = await read();
   assert.deepEqual([row.title, row.notes, row.details.destination], ['New title', 'Keep dry', 'YYZ4']);
@@ -300,26 +347,76 @@ test('plan edits reserve only the difference and failed or concurrent writes can
   assert.ok(rows.length && rows.every(row => row.warehouseId === warehouseId));
 });
 
-test('existing orders keep their lifecycle, direct admin drafts and non-owner audit reads are blocked', async t => {
-  const { partner, owner, admin, people, inventory } = await fixture(t);
+test('completed orders without batches stay editable by the partner, with no other lifecycle', async t => {
+  const { db, partner, owner, admin, people, inventory } = await fixture(t);
   const input = { ...plan(box(3)), kind: 'outboundOrder' };
-  const { id } = await partner('POST', '/records', input, 201);
+  for (const user of [partner, admin, owner]) await user('POST', '/records', input, 400);
+  const id = randomUUID();
+  await db.insert(records).values({
+    id, kind: 'outboundOrder', warehouseId, ownerId: people.partner, title: input.title, notes: '', state: 'completed', createdAt: 1, updatedAt: 1,
+    details: { destination: 'YYZ4', items: box(3).items, boxes: [{ ...box(3), sizeCm: '' }] },
+  });
+  await db.insert(stockLines).values({ id: randomUUID(), warehouseId, productId, status: 'shipped', recordId: id, quantity: 3, createdAt: 1 });
+  await inventory(15, 15, 0);
   const path = '/records/' + id;
-  for (const user of [admin, owner]) {
-    await user('POST', '/records', input, 403);
-    await user('PATCH', path, input, 403);
-    await user('POST', path + '/actions', { action: 'submit' }, 403);
+  for (const user of [partner, admin, owner]) {
+    for (const action of ['complete', 'recall']) await user('POST', path + '/actions', { action }, 400);
+    for (const action of ['submit', 'cancel']) await user('POST', path + '/actions', { action, reason: 'x' }, 409);
     assert.deepEqual((await user('GET', path)).actions, []);
     assert.deepEqual((await user('GET', path)).history, []);
   }
   for (const user of [partner, admin]) await user('GET', '/audit', undefined, 403);
   await owner('POST', '/auth/act-as', { userId: people.partner });
   await owner('GET', '/audit', undefined, 403);
-  await owner('POST', path + '/actions', { action: 'submit' });
-  await inventory(15, 12, 3);
   await owner('DELETE', '/auth/act-as');
-  await owner('POST', path + '/actions', { action: 'complete' });
-  await inventory(12, 12, 0);
+  await partner('PATCH', path, { ...input, inboundNumber: 'IB-9' });
+  await inventory(15, 15, 0);
+  // OUT-07: a completed order is edited by the partner; admins only while acting as the partner (2026-12-21).
+  const four = { ...plan(box(4)), kind: 'outboundOrder' };
+  for (const user of [admin, owner]) await user('PATCH', path, four, 403);
+  await partner('PATCH', path, four);
+  await inventory(14, 14, 0);
+  await admin('POST', '/auth/act-as', { userId: people.partner });
+  await admin('PATCH', path, input);
+  await inventory(15, 15, 0);
+  assert.equal((await partner('GET', path)).state, 'completed');
+  assert.equal((await partner('GET', path)).details.inboundNumber, 'IB-9');
+  await partner('PATCH', path, { ...input, inboundNumber: 'IB-10' });
+  assert.equal((await partner('GET', path)).details.inboundNumber, 'IB-10');
+  await partner('PATCH', path, { ...input, inboundNumber: '' });
+  assert.equal((await partner('GET', path)).details.inboundNumber, undefined);
+});
+
+// CF-12: custom values are edited by admins in their own name in any state; partners only read them (2026-12-22).
+test('custom values are edited by admins and read by partners', async t => {
+  const { partner, admin, owner, people } = await fixture(t);
+  const { id } = await partner('POST', '/shipping-plans', plan(box(1)), 201);
+  await admin('POST', '/order-fields', { name: 'Carrier', nameZh: '承运商', visibility: 'edit' }, 400);
+  const field = await admin('POST', '/order-fields', { name: 'Carrier', nameZh: '承运商' }, 201);
+  const hidden = await admin('POST', '/order-fields', { name: 'Cost', nameZh: '成本', visibility: 'admin' }, 201);
+  const path = '/records/' + id + '/fields';
+  await partner('PUT', path, { fieldId: field.id, value: 'A' }, 403);
+  await admin('PUT', path, { fieldId: field.id, value: 'B' });
+  await owner('PUT', path, { fieldId: field.id, value: 'C' });
+  await admin('PUT', path, { fieldId: hidden.id, value: '9' });
+  await admin('POST', '/auth/act-as', { userId: people.partner });
+  await admin('PUT', path, { fieldId: field.id, value: 'D' }, 403);
+  const seen = await partner('GET', '/order-fields');
+  assert.deepEqual(seen.definitions.map(entry => [entry.name, entry.visibility]), [['Carrier', 'view']]);
+  assert.deepEqual(seen.values.map(entry => entry.value), ['C']);
+});
+
+// CAT-01: the partner adds and edits products; admins only while acting as the partner (2026-12-21).
+test('products are added and edited by the partner or an admin acting as one', async t => {
+  const { partner, admin, owner, people } = await fixture(t);
+  const product = { code: 'cat-1', category: '', categoryZh: '' };
+  for (const user of [admin, owner]) await user('POST', '/products', product, 403);
+  const { id } = await partner('POST', '/products', product, 201);
+  for (const user of [admin, owner]) await user('PATCH', '/products/' + id, { ...product, code: 'cat-2' }, 403);
+  await admin('POST', '/auth/act-as', { userId: people.partner });
+  await admin('PATCH', '/products/' + id, { ...product, code: 'cat-2' });
+  await admin('POST', '/products', { ...product, code: 'cat-3' }, 201);
+  assert.deepEqual((await partner('GET', '/products')).map(row => row.code).filter(code => code.startsWith('CAT')), ['CAT-2', 'CAT-3']);
 });
 
 test('reimbursements take one image, both admin roles can read it, other partners cannot', async t => {

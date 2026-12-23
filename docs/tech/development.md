@@ -1,0 +1,9 @@
+# Development tools
+
+> Part of the PRD ([`../business/prd.md`](../business/prd.md)): roles, permission matrix, legend and index.
+
+| ID | Requirement | Priority | Source | Implementation |
+|---|---|---|---|---|
+| DEV-01 | **Floating debug control.** Only when the server runs with `DEBUG_PANEL=1`; otherwise neither the control nor its API exists. The same collapsible button sits on every page, before and after sign-in, so data can be saved without signing out. Its panel shows the data set in use and switches the running server between **test data** (`.data-test`, seeded from `docs/data/test`) and **real data** (`.data`, seeded from `docs/data/real`) without a restart. Each data set has its own sign-ins, so switching or resetting while signed in returns to the sign-in page. The choice lasts until the server restarts, which goes back to `DATA_DIR`. | Should | Stated | Implemented |
+| DEV-02 | **Reset** reruns `npm run seed -- --reset` for the data set in use: its database is deleted, recreated by the migrations and filled from its seed folder, then the server reopens it. Reset needs the directory name typed as a second confirmation. Both data sets can be reset; real data is not protected here. Other requests get "Data is being reset" while it runs. | Should | Stated | Implemented |
+| DEV-03 | **Seed folders hold one JSON file per table.** Each file is named after its table (`users.json`, `warehouses.json`, `stock_lines.json`, …) and holds an array of rows with the stored column values. Sign-in sessions, pending email codes and links, and the migration log are never saved. The seed loads every table file it finds; columns the table no longer has are skipped and new columns take their defaults. **Save current data** on the debug panel rewrites every table file of the data set in use from its database, so the next reset restores that state. Same limits as Reset: `DEBUG_PANEL=1`, either data set. | Should | Stated | Implemented |

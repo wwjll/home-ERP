@@ -20,7 +20,6 @@ application and enforce their roles on the API.
 
 - `apps/api`: Hono, TypeScript, Drizzle and SQLite.
 - `apps/web`: browser app served alongside the API.
-- `prototypes/ui-v01`: interaction and design reference.
 
 Copy `.env.example` to `.env` to customize the port and data directory.
 The default data directory is `.data`. Run one server per data directory.
@@ -45,25 +44,25 @@ attachments and snapshots on its disk (ADR-0001, ADR-0005).
 
 ## Baseline Scope
 
-Orders use item totals per product, and tasks support fixed rewards. The
-prototype remains the reference for box details, per-piece rewards, stock
-counts, fuller custom-field coverage, messaging, offline sync and MCP.
+Orders use item totals per product, and tasks support fixed rewards. The PRD
+(`docs/business/prd.md`) is the reference for what is not built yet,
+such as per-piece rewards, stock counts, messaging, offline sync and MCP.
 
 ## Development
 
 - `npm run check` checks the TypeScript API and browser scripts.
 - `npm run db:generate` generates migrations from the Drizzle schema.
 - `npm start` runs the server without watch mode.
-- `npm run seed` loads the test data in `docs/03-data/test`, one JSON file
+- `npm run seed` loads the test data in `docs/data/test`, one JSON file
   per database table, into a freshly migrated database. It
   refuses to run when the data directory already has accounts; add
   `-- --reset` to delete that directory's database first. Use a separate
   directory to keep real data, for example
   `DATA_DIR=.data-test PORT=3100 npm run dev` after
   `DATA_DIR=.data-test npm run seed`. Test sign-ins are listed in
-  `docs/03-data/test/README.md`; they are short, so the test environment needs
+  `docs/data/test/README.md`; they are short, so the test environment needs
   `RELAXED_PASSWORDS=1` (see `.env.example`).
-  `SEED_SOURCE=real` loads `docs/03-data/real` instead (same file format),
+  `SEED_SOURCE=real` loads `docs/data/real` instead (same file format),
   meant for `DATA_DIR=.data`.
 - `DEBUG_PANEL=1` adds a floating debug button to every page (DEV-01): it
   switches the running server between `.data-test` and `.data`, saves the

@@ -6,29 +6,26 @@ import type { ApiEnv } from '../auth.ts';
 import { allKeys, auditChange, auditUpdate, isAdmin } from '../database.ts';
 import type { Actor, Database, Write } from '../database.ts';
 import { fail } from '../errors.ts';
-import { can, requireCapability } from '../permissions.ts';
-import { audit, products, records, settlements, stockLines, users } from '../schema.ts';
+import { can } from '../permissions.ts';
+import { audit, products, records, stockLines, users } from '../schema.ts';
 import type { OrderLine } from '../schema.ts';
-import { body, currencyInput, idInput, importInput, optionalText, recordKind, referenceInput, required } from '../validation.ts';
+import { body, currencyInput, idInput, optionalText, recordKind, referenceInput, required } from '../validation.ts';
 import type { RecordRow } from './shared.ts';
-import { centsInput, getRecord, importTime, quantityInput, requireAdmin, requirePartner, splitLine, visibleRecord, warehouseFor } from './shared.ts';
+import { centsInput, getRecord, quantityInput, requireAdmin, requirePartner, splitLine, visibleRecord, warehouseFor } from './shared.ts';
 import { boxInput, orderTotals } from './packing.ts';
 import { planView } from './shipping-plans.ts';
 
 const orderInput = z.object({
-  destination: optionalText(200), tracking: optionalText(100), boxes: z.array(boxInput).min(1).max(100),
+  destination: optionalText(200), boxes: z.array(boxInput).min(1).max(100),
 });
 function orderDetails(input: z.output<typeof orderInput>) {
-  return { destination: input.destination, tracking: input.tracking, items: orderTotals(input.boxes), boxes: input.boxes };
+  return { destination: input.destination, items: orderTotals(input.boxes), boxes: input.boxes };
 }
 // TSK-07: a task links stock lines; linking part of a line links a split-off part.
 const taskStockInput = z.object({ stockLineId: idInput, quantity: quantityInput });
 const taskStockList = z.array(taskStockInput).max(100).default([])
   .refine((entries) => new Set(entries.map((entry) => entry.stockLineId)).size === entries.length, 'Link each stock line once');
 const recordInput = z.discriminatedUnion('kind', [
-  orderInput.extend({
-    kind: z.literal('outboundOrder'), warehouseId: idInput, title: required(120), notes: optionalText(4000), importedAt: importInput,
-  }),
   z.object({
     kind: z.literal('task'), warehouseId: idInput, title: required(120), notes: optionalText(4000),
     due: z.iso.date().optional(), referenceUrl: referenceInput, rewardCents: centsInput, currency: currencyInput,
@@ -40,7 +37,7 @@ const recordInput = z.discriminatedUnion('kind', [
   }),
 ]);
 const actionInput = z.object({
-  action: z.enum(['submit', 'recall', 'complete', 'cancel', 'start', 'approve', 'reject', 'withdraw']),
+  action: z.enum(['submit', 'cancel', 'start', 'approve', 'reject', 'withdraw']),
   reason: optionalText(1000), result: optionalText(4000), amountCents: centsInput.optional(),
 });
 
@@ -76,10 +73,6 @@ async function linkStock(db: Database, actor: Actor, task: { id: string; warehou
 function recordActions(actor: Actor, record: RecordRow) {
   if (!visibleRecord(actor, record)) return [];
   const admin = isAdmin(actor);
-  if (record.kind === 'outboundOrder') {
-    if (record.state === 'draft') return admin ? [] : ['submit', 'cancel'];
-    if (record.state === 'submitted') return admin ? ['complete', 'recall', 'cancel'] : ['recall', 'cancel'];
-  }
   if (record.kind === 'task') {
     if (record.state === 'assigned') return admin ? ['cancel'] : ['start'];
     if (record.state === 'inProgress') return admin ? ['cancel'] : ['submit'];
@@ -97,7 +90,7 @@ async function validateOrder(db: Database, items: OrderLine[]) {
   }
 }
 
-async function shiftOrderStock(db: Database, record: RecordRow, productId: string, quantity: number, target: 'boxed' | 'available' | 'shipped') {
+async function shiftOrderStock(db: Database, record: RecordRow, productId: string, quantity: number, target: 'available' | 'shipped') {
   const statements = [];
   const releasing = target === 'available';
   const lines = await db.select().from(stockLines).where(and(eq(stockLines.warehouseId, record.warehouseId),
@@ -120,24 +113,6 @@ async function reconcileShipment(db: Database, record: RecordRow, previous: Orde
   const statements = [];
   for (const [productId, delta] of changes) {
     if (delta) statements.push(...await shiftOrderStock(db, record, productId, Math.abs(delta), delta > 0 ? 'shipped' : 'available'));
-  }
-  return statements;
-}
-
-async function moveStock(db: Database, record: RecordRow, items: OrderLine[], action: 'submit' | 'release' | 'complete') {
-  const statements = [];
-  if (action === 'submit') {
-    for (const item of items) statements.push(...await shiftOrderStock(db, record, item.productId, item.quantity, 'boxed'));
-    return statements;
-  }
-  const boxed = await db.select().from(stockLines).where(and(eq(stockLines.recordId, record.id), eq(stockLines.status, 'boxed')));
-  for (const item of items) {
-    const total = boxed.filter((line) => line.productId === item.productId).reduce((sum, line) => sum + line.quantity, 0);
-    if (total !== item.quantity) fail(409, 'Boxed stock no longer matches this order');
-  }
-  if (boxed.length) {
-    statements.push(db.update(stockLines).set(action === 'complete' ? { status: 'shipped' } : { status: 'available', recordId: null })
-      .where(inArray(stockLines.id, boxed.map((line) => line.id))));
   }
   return statements;
 }
@@ -225,32 +200,26 @@ export function createRecordRoutes(db: Database, write: Write) {
     const id = randomUUID();
     await write(async () => {
       if (input.kind === 'task') requireAdmin(actor);
-      if (input.kind === 'outboundOrder') requirePartner(actor);
       if (input.kind === 'request' && isAdmin(actor)) fail(403, 'A partner account is required to submit a request');
       const warehouseId = input.warehouseId ?? actor.warehouseId;
       if (!warehouseId) fail(400, 'Select a warehouse');
       const warehouse = await warehouseFor(db, actor, warehouseId);
-      const at = input.kind === 'outboundOrder' ? importTime(actor, input.importedAt) : undefined;
-      const time = at ?? Date.now();
-      const common = { id, warehouseId: warehouse.id, title: input.title, notes: input.notes, createdAt: time, updatedAt: time, imported: at !== undefined };
-      const order = input.kind === 'outboundOrder' ? orderDetails(input) : null;
+      const time = Date.now();
+      const common = { id, warehouseId: warehouse.id, title: input.title, notes: input.notes, createdAt: time, updatedAt: time };
       const links = [];
       if (input.kind === 'task' && input.stock.length) {
         const taken = await taskLinks(db, [warehouse.id]);
         for (const entry of input.stock) links.push(await linkStock(db, actor, { id, warehouseId: warehouse.id }, taken, entry));
       }
-      const record: typeof records.$inferInsert = input.kind === 'outboundOrder'
-        ? { ...common, kind: input.kind, ownerId: warehouse.partnerId, state: 'draft', details: order! }
-        : input.kind === 'task'
-          ? { ...common, kind: input.kind, ownerId: warehouse.partnerId, state: 'assigned',
-            details: { rewardCents: input.rewardCents, currency: input.currency, due: input.due, referenceUrl: input.referenceUrl,
-              stockLineIds: links.map((link) => link.id) } }
-          : { ...common, kind: input.kind, ownerId: actor.id, state: 'submitted',
-            details: { category: input.category, currency: input.currency, requestedCents: input.amountCents, date: input.date } };
-      if (order) await validateOrder(db, order.items);
+      const record: typeof records.$inferInsert = input.kind === 'task'
+        ? { ...common, kind: input.kind, ownerId: warehouse.partnerId, state: 'assigned',
+          details: { rewardCents: input.rewardCents, currency: input.currency, due: input.due, referenceUrl: input.referenceUrl,
+            stockLineIds: links.map((link) => link.id) } }
+        : { ...common, kind: input.kind, ownerId: actor.id, state: 'submitted',
+          details: { category: input.category, currency: input.currency, requestedCents: input.amountCents, date: input.date } };
       await db.batch([
         db.insert(records).values(record),
-        auditChange(db, actor, record.kind, id, 'create', { state: record.state, ...(at ? { import: true, date: at } : {}) }),
+        auditChange(db, actor, record.kind, id, 'create', { state: record.state }),
         ...links.flatMap((link) => link.statements),
       ]);
     });
@@ -258,17 +227,19 @@ export function createRecordRoutes(db: Database, write: Write) {
   });
   app.patch('/records/:id', async (context) => {
     const actor = context.get('actor');
-    const input = await body(context, orderInput.extend({ title: required(120), notes: optionalText(4000) }));
+    const input = await body(context, orderInput.extend({ title: required(120), notes: optionalText(4000), inboundNumber: z.string().trim().max(100).optional() }));
     await write(async () => {
       const record = await getRecord(db, actor, context.req.param('id'));
-      if (record.kind !== 'outboundOrder' || !('items' in record.details) || !['draft', 'completed'].includes(record.state)) {
-        fail(409, 'Only draft and completed orders can be edited');
+      if (record.kind !== 'outboundOrder' || !('items' in record.details) || record.state !== 'completed') {
+        fail(409, 'Only completed orders can be edited');
       }
-      if (record.state === 'draft') requirePartner(actor);
-      if (record.state === 'completed') requireCapability(actor, 'orders.editCompleted');
-      const details = orderDetails(input);
+      // OUT-07: completed orders are edited by the partner; admins act as the partner (2026-12-21).
+      requirePartner(actor);
+      // CF-10: the Edit form sets the inbound number; a request without it keeps the stored one.
+      const inboundNumber = input.inboundNumber ?? ('inboundNumber' in record.details ? record.details.inboundNumber : undefined);
+      const details = { ...orderDetails(input), ...(inboundNumber ? { inboundNumber } : {}) };
       await validateOrder(db, details.items);
-      const stockChanges = record.state === 'completed' ? await reconcileShipment(db, record, record.details.items, details.items) : [];
+      const stockChanges = await reconcileShipment(db, record, record.details.items, details.items);
       const before = { title: record.title, notes: record.notes, ...record.details };
       const after = { title: input.title, notes: input.notes, ...details };
       await db.batch([
@@ -284,21 +255,12 @@ export function createRecordRoutes(db: Database, write: Write) {
     const input = await body(context, actionInput);
     const state = await write(async () => {
       const record = await getRecord(db, actor, context.req.param('id'));
-      if (record.kind === 'outboundOrder' && record.state === 'draft') requirePartner(actor);
       if (!recordActions(actor, record).includes(input.action)) fail(409, 'This action is unavailable in the current state');
-      if ((input.action === 'reject' || (input.action === 'cancel' && record.state !== 'draft')) && !input.reason) fail(400, 'A reason is required');
+      if ((input.action === 'reject' || input.action === 'cancel') && !input.reason) fail(400, 'A reason is required');
       let details = record.details;
       const statements = [];
       let next: string = record.state;
-      if (record.kind === 'outboundOrder' && 'items' in details) {
-        if (input.action === 'submit' || input.action === 'complete') {
-          statements.push(...await moveStock(db, record, details.items, input.action));
-          next = input.action === 'submit' ? 'submitted' : 'completed';
-        } else {
-          if (record.state === 'submitted') statements.push(...await moveStock(db, record, details.items, 'release'));
-          next = input.action === 'recall' ? 'draft' : 'cancelled';
-        }
-      } else if (record.kind === 'task' && 'rewardCents' in details) {
+      if (record.kind === 'task' && 'rewardCents' in details) {
         if (input.action === 'start' || input.action === 'reject') next = 'inProgress';
         if (input.action === 'submit') {
           next = 'submitted';
@@ -307,10 +269,6 @@ export function createRecordRoutes(db: Database, write: Write) {
         if (input.action === 'cancel') next = 'cancelled';
         if (input.action === 'approve') {
           next = 'approved';
-          if (details.rewardCents) statements.push(
-            db.insert(settlements).values({ id: randomUUID(), recordId: record.id, warehouseId: record.warehouseId,
-              amountCents: details.rewardCents, currency: details.currency, createdAt: Date.now() }),
-          );
           // TSK-07 and INV-04: approval marks the linked stock settled and leaves its status alone.
           const ids = linkedLines(record);
           const open = ids.length ? (await db.select({ id: stockLines.id, settled: stockLines.settled }).from(stockLines).where(inArray(stockLines.id, ids)))
@@ -321,12 +279,7 @@ export function createRecordRoutes(db: Database, write: Write) {
       } else if (record.kind === 'request' && 'requestedCents' in details) {
         if (input.action === 'approve') {
           next = 'approved';
-          const approvedCents = input.amountCents ?? details.requestedCents;
-          if (approvedCents) statements.push(
-            db.insert(settlements).values({ id: randomUUID(), recordId: record.id, warehouseId: record.warehouseId,
-              amountCents: approvedCents, currency: details.currency, createdAt: Date.now() }),
-          );
-          details = { ...details, approvedCents };
+          details = { ...details, approvedCents: input.amountCents ?? details.requestedCents };
         }
         if (input.action === 'reject') next = 'rejected';
         if (input.action === 'withdraw') next = 'withdrawn';

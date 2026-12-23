@@ -8,8 +8,8 @@ import { tableFiles } from './table-files.ts';
 
 // DEV-01: the data sets the debug control switches between; both can be saved and reset (DEV-02, DEV-03).
 export const dataSources = {
-  test: { directory: '.data-test', seed: 'docs/03-data/test' },
-  real: { directory: '.data', seed: 'docs/03-data/real' },
+  test: { directory: '.data-test', seed: 'docs/data/test' },
+  real: { directory: '.data', seed: 'docs/data/real' },
 } as const;
 export type DataSource = keyof typeof dataSources;
 export type DebugState = {

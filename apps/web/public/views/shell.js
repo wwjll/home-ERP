@@ -40,7 +40,8 @@ export function debugFloat(debug) {
       <button type="button" class="btn danger block" disabled>${T('重置数据', 'Reset data')}</button>`;
   const title = T('调试', 'Debug');
   return `<details class="debug-float"${open ? ' open' : ''}><summary class="debug-fab" title="${esc(title)}" aria-label="${esc(title)}">${ic('db', 18)}</summary>
-    <div class="debug-pop"><div class="debug-head">${ic('db', 14)}<b class="grow">${esc(title)}</b><span class="t-xs c3">DEBUG_PANEL</span></div>
+    <div class="debug-pop"><div class="debug-head">${ic('db', 14)}<b class="grow">${esc(title)}</b><span class="t-xs c3">DEBUG_PANEL</span>
+    <button type="button" class="icon-btn debug-close" data-action="debug-close" title="${T('关闭', 'Close')}" aria-label="${T('关闭', 'Close')}">${ic('x', 15)}</button></div>
     <div class="seg debug-seg" role="group">${buttons}</div><p class="t-xs c3">${esc(where)}</p>${reset}
     ${notice ? `<p class="t-xs c2" role="status">${esc(notice)}</p>` : ''}</div></details>`;
 }
@@ -56,7 +57,7 @@ export function login(message, { emailCode = false, mode = 'password', identifie
   if (!byCode) {
     const fields = field(T('用户名', 'Username'), 'username', 'required autocomplete="username" autocapitalize="none"') +
       field(T('密码', 'Password'), 'password', 'type="password" required autocomplete="current-password"');
-    return loginFrame(T('登录 Home-ERP', 'Sign in to Home-ERP'), T('家庭仓网络的库存、工单与结算', 'Stock, orders and settlement for home warehouses'),
+    return loginFrame(T('登录 Home-ERP', 'Sign in to Home-ERP'), T('家庭仓网络的库存、工单与任务', 'Stock, orders and tasks for home warehouses'),
       tabs + error + form('login', fields + submitBlock(T('登录', 'Sign in')) + (emailCode ? altLink('reset', T('忘记密码？', 'Forgot password?')) : '')));
   }
   const sendLabel = wait ? T(`重新发送（${wait} 秒）`, `Resend (${wait}s)`) : T('发送验证码', 'Send code');

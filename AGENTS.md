@@ -17,23 +17,27 @@ Status: **local application baseline**. The API and browser app are npm workspac
 
 ## Source of truth
 
-- Requirements: `docs/01-requirements/prd.md`
-- Glossary: `docs/01-requirements/glossary.md` (use these terms in code and docs)
-- Open questions: `docs/01-requirements/open-questions.md`
+- Requirements: `docs/business/prd.md` (roles, permission matrix, legend and
+  the index of requirement files). Each requirement ID lives in exactly one
+  file under `docs/business/`, `docs/ui/` or `docs/tech/`; withdrawn IDs are
+  in `docs/business/withdrawn.md`.
+- Glossary: `docs/business/glossary.md` (use these terms in code and docs)
+- Open questions: `docs/business/open-questions.md`
 - Deferred work and pending checks: `docs/TODO.md`
-- Design and ADRs: `docs/02-design/` (ADR-0001 hosting: proposed;
-  ADR-0002 backend stack, ADR-0003 system of record and ADR-0004
-  authentication, ADR-0005 files and backups, ADR-0006 local monorepo,
-  ADR-0007 data grid, ADR-0008 shipping plans and ADR-0009 overview map: accepted; UI: `ui.md`; super admin rights:
-  `super-admin.md`, accepted)
-- Interaction states and flows (generated, do not edit by hand): `docs/02-design/interaction-map.md`
-- UI prototype (static, not production code): `prototypes/ui-v01/index.html`
-  - Screens, navigations and record lifecycles are defined in
-    `prototypes/ui-v01/js/machines.js`; it is the source of the interaction documentation.
+- Documentation layout, file purposes and the map from old to new paths:
+  `docs/README.md`
+- Design: the Design section at the end of each requirement file (UI:
+  `docs/ui/style.md`, visual references in `docs/ui/references/`; super admin
+  rights: `docs/business/super-admin.md`, accepted)
+- Decision history: `docs/history/`. ADRs in `docs/history/adr/` (ADR-0001
+  hosting to ADR-0011 email sign-in, all accepted); business decisions in
+  `docs/history/decisions.md`
+- The PRD is the source of truth for screens and lifecycles. The UI
+  prototype `prototypes/ui-v01` was deleted on 2026-12-21.
 - Feature specs: `docs/03-specs/NNN-feature-name/` (TBD)
 - Seed data (one JSON file per database table, loaded by `npm run seed`):
-  `docs/03-data/test/` (test data, into `.data-test`) and
-  `docs/03-data/real/` (real data, into `.data`, with `SEED_SOURCE=real`).
+  `docs/data/test/` (test data, into `.data-test`) and
+  `docs/data/real/` (real data, into `.data`, with `SEED_SOURCE=real`).
   The floating debug control (DEV-01) switches between them, and saves and
   resets the data set in use, when `DEBUG_PANEL=1`.
 
@@ -41,7 +45,7 @@ Status: **local application baseline**. The API and browser app are npm workspac
 
 - API routes: `apps/api/src/operations.ts` mounts one route file per domain
   from `apps/api/src/operations/` (`people`, `warehouses`, `products`,
-  `stock`, `records`, `settlements`, `audit`). Helpers used by several
+  `stock`, `records`, `audit`). Helpers used by several
   domains, such as record access, import dates and stock line splitting, live
   in `operations/shared.ts`.
 - Audit: every business write adds an audit entry in the same batch. Updates
@@ -59,12 +63,22 @@ Status: **local application baseline**. The API and browser app are npm workspac
 - All project documentation is written in English.
 - Do not implement anything that is not covered by an approved spec.
 - When requirements change, update the docs first, then the code.
+- **Check every requirement change against what exists.** Before building a
+  change, search for everything that covers the same role, capability,
+  record state or glossary term:
+  - the docs: requirement rows, glossary, design documents and ADRs;
+  - the code: API checks, the screens that show or hide the action, other
+    paths to the same data (for example the database page) and tests.
+
+  Fix every conflict in the same change, in docs, code and tests together.
+  Do not leave a conflict for later. If fixing one needs a business decision,
+  ask the owner before building. The final report lists each conflict and how
+  it was resolved, or says that none were found and what was searched.
 - Use glossary terms consistently; do not invent synonyms.
-- Record significant technical decisions as ADRs in `docs/02-design/adr/`.
-- When a screen, navigation or lifecycle transition changes, update
-  `prototypes/ui-v01/js/machines.js` and regenerate the interaction documentation.
-  Keep business transitions and permissions current. The visual System Flow
-  Overview is frozen beyond maintenance fixes (see `docs/TODO.md`).
+- Record significant technical decisions as ADRs in `docs/history/adr/`, and
+  the owner's business decisions in `docs/history/decisions.md`.
+- When a screen, navigation or lifecycle transition changes, update the
+  requirement rows and the Design sections (`docs/ui/style.md` for screens).
 
 ## Tech stack
 
@@ -74,25 +88,20 @@ Status: **local application baseline**. The API and browser app are npm workspac
 - Backend: TypeScript, Hono, Drizzle ORM; multi-row writes go through one
   atomic `db.batch()`; the PWA is rendered on the client, no SSR or Next.js
   (decided, ADR-0002)
-- Frontend: `apps/web` (plain JavaScript) is the current UI. A React rewrite in
-  `online/fe`, served under `/online`, follows
-  `docs/04-migration/02-proposal.md`; once it starts, `apps/web` takes bug
-  fixes only.
+- Frontend: `apps/web` (plain JavaScript) is the UI. No rewrite is planned
+  (the migration proposal was withdrawn on 2026-12-21).
 - Hosting: self-hosted Node + SQLite on the owner's machine, reached through
   a forwarding Worker on `workers.dev` and a Cloudflare Tunnel (accepted,
   ADR-0001)
 - Authentication: username + password with backend password hashing
   (ADR-0004), plus an optional verified sign-in email for code sign-in and
   password recovery, sent over Gmail SMTP (ADR-0011).
-- AI access: CLI and MCP for Codex, deferred until the frontend migration is
-  done (`docs/04-migration/02-proposal.md`)
-- Everything else: TBD (see `docs/02-design/`)
+- AI access: CLI and MCP for Codex, not built yet (AI-01 to AI-06)
+- Everything else: TBD (see `docs/tech/`)
 
 ## Commands
 
 - Install and run from the repository root: `npm ci`, `npm run owner -- owner`,
   `npm run dev`.
 - Verify API and browser source: `npm run check`.
-- Regenerate the interaction documentation (repo root):
-  `node prototypes/ui-v01/tools/gen-interaction-map.js`
 - Everything else: TBD
