@@ -30,31 +30,32 @@ Status: **local application baseline**. The API and browser app are npm workspac
   `docs/ui/style.md`, visual references in `docs/ui/references/`; super admin
   rights: `docs/business/super-admin.md`, accepted)
 - Decision history: `docs/history/`. ADRs in `docs/history/adr/` (ADR-0001
-  hosting to ADR-0011 email sign-in, all accepted); business decisions in
+  hosting to ADR-0015 online entry points, all accepted); business decisions in
   `docs/history/decisions.md`
 - The PRD is the source of truth for screens and lifecycles. The UI
   prototype `prototypes/ui-v01` was deleted on 2026-12-21.
 - Feature specs: `docs/03-specs/NNN-feature-name/` (TBD)
-- Seed data (one JSON file per database table, loaded by `npm run seed`):
-  `docs/data/test/` (test data, into `.data-test`) and
-  `docs/data/real/` (real data, into `.data`, with `SEED_SOURCE=real`).
-  The floating debug control (DEV-01) switches between them, and saves and
-  resets the data set in use, when `DEBUG_PANEL=1`.
+- The only persistent business database is `.data/home-erp.sqlite` (ADR-0014).
+  Keep private uploads in `.file/attachments/real/` and snapshots in
+  `.file/db_cp/`. There are no JSON seed files or database reset controls.
+  Use temporary test databases. Never run write tests on the working database.
 
 ## Code layout
 
-- API routes: `apps/api/src/operations.ts` mounts one route file per domain
-  from `apps/api/src/operations/` (`people`, `warehouses`, `products`,
-  `stock`, `records`, `audit`). Helpers used by several
-  domains, such as record access, import dates and stock line splitting, live
-  in `operations/shared.ts`.
+- API routes: `online/be/src/operations.ts` mounts one route file per domain
+  from `online/be/src/operations/` (`people`, `warehouses`, `products`,
+  `stock`, `records`, `audit`). Helpers used by several domains, such as
+  record access, import dates and stock line splitting, live in
+  `operations/shared.ts`. The original `apps/` tree is available in Git
+  history at `71f36f6`. Use only the online workspaces (ADR-0015).
 - Audit: every business write adds an audit entry in the same batch. Updates
-  use `auditUpdate` (or `updatePayload`) from `apps/api/src/database.ts`,
+  use `auditUpdate` (or `updatePayload`) from `online/be/src/database.ts`,
   which stores only the changed fields as `{ field: { from, to } }`;
   creations and deletions use `auditChange` with a snapshot (ADR-0010).
-- Browser pages: `apps/web/public/views.js` collects one file per page from
-  `apps/web/public/views/`. Formatting, form and table helpers live in
-  `views/shared.js`, and the app frame and sign-in screen in `views/shell.js`.
+- Browser workspace: `online/fe/src/` holds the React entry point, TanStack
+  providers, API adapters and application shell. Pages live in `modules/`,
+  handlers in `actions/`, common controls in `shared/` and the layout in
+  `components/Layout.tsx`. Preserve the established interface (UI-01 to UI-07).
 - Read only the files for the domain or page being changed. Use `git diff` to
   review changes.
 
@@ -88,8 +89,11 @@ Status: **local application baseline**. The API and browser app are npm workspac
 - Backend: TypeScript, Hono, Drizzle ORM; multi-row writes go through one
   atomic `db.batch()`; the PWA is rendered on the client, no SSR or Next.js
   (decided, ADR-0002)
-- Frontend: `apps/web` (plain JavaScript) is the UI. No rewrite is planned
-  (the migration proposal was withdrawn on 2026-12-21).
+- Backend: `online/be` is the only API workspace (ADR-0015).
+- Frontend: `online/fe` is the React + TypeScript + Vite client-rendered UI.
+  TanStack Router, Query, Form and Table provide the application primitives.
+  The database viewer continues to use Tabulator (ADR-0007), and Overview
+  continues to use Mapbox (ADR-0009). The client owns both dependencies.
 - Hosting: self-hosted Node + SQLite on the owner's machine, reached through
   a forwarding Worker on `workers.dev` and a Cloudflare Tunnel (accepted,
   ADR-0001)
@@ -101,7 +105,13 @@ Status: **local application baseline**. The API and browser app are npm workspac
 
 ## Commands
 
-- Install and run from the repository root: `npm ci`, `npm run owner -- owner`,
-  `npm run dev`.
+- Install from the repository root with `npm ci`. Use `npm run owner -- owner` on first setup only.
+- Start the API with `npm start` or use `npm run dev` for watch mode.
+- Start Vite with `npm run dev:fe` in a second terminal. The local API root
+  redirects to port 5174 at `/online/`. Vite proxies `/api` to
+  `VITE_API_TARGET`, defaulting to `http://127.0.0.1:3000`.
+- Use `npm test` for isolated backend tests. Manual write tests need an explicit temporary `DATA_DIR`, a separate port and disabled SMTP.
+- Build rules reserve `dist/be` and `dist/fe` under the repository root. Runtime data stays outside
+  `dist` and is never overwritten by deployment.
 - Verify API and browser source: `npm run check`.
 - Everything else: TBD

@@ -3,6 +3,7 @@
 - Status: **Accepted**
 - Date: 2026-12-14
 - Updated: 2026-12-17 (token URL restriction for the deployed address)
+- Updated: 2026-12-23. The online client loads Mapbox and its CSP worker from npm. See [ADR-0015](0015-online-entry-points.md).
 
 ## Context
 

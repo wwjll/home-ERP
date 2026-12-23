@@ -14,28 +14,17 @@ Local setup notes and remaining questions.
   Anything with quotes: write a script to `\\wsl.localhost\Ubuntu-26.04\tmp\x.sh`
   with LF line endings (`[IO.File]::WriteAllText(path, $s.Replace("`r`n","`n"))`)
   and run `wsl -d Ubuntu-26.04 -- bash -l /tmp/x.sh`.
-- Helpers in WSL `/tmp`: `reseed3000.sh` (`npm run check`, then
-  `npm run seed -- --reset` into `.data-test`, then restart the server on
-  :3000), `restart3000.sh` (restart only). If `/tmp` was cleared, rebuild them
-  from `package.json` scripts.
-- Migrations: `npm run db:generate -- --name X`, then review the SQL by hand
-  (table rebuilds can copy columns that don't exist yet).
-- `.env`: `DATA_DIR=.data-test`, `RELAXED_PASSWORDS=1` (test-only short
-  passwords).
-- Logins: `admin`/`admin` (super admin), `zp`/`zp001` (admin),
-  `mike.w`/`123456` (partner, 3 home warehouses).
-- UI tests use jsdom in
-  `C:\Users\jjial\AppData\Local\Temp\claude\s\642037509902\scratchpad\domtest`
-  (`test2.mjs` is the latest example: logs in as admin, acts as mike.w, drives
-  `apps/web/public/app.js`). Run it from WSL with `node test2.mjs`. Forms for
-  mike.w need a warehouse selected first.
-- The database grid (Tabulator, ADR-0007) needs two jsdom shims: a Node
-  module resolve hook that maps `/vendor/tabulator/` to
-  `node_modules/tabulator-tables/dist/`, and `offsetWidth`/`offsetHeight`
-  getters on `HTMLElement.prototype`, because Tabulator only renders rows
-  into elements that have a size. Example: `/tmp/home-erp-grid/grid.mjs`.
-- Real-browser checks: the Codex in-app browser can open
-  `http://localhost:3000` through computer use.
+- Keep the only working database at `.data/home-erp.sqlite` (ADR-0014).
+  The old debug panel, temporary reset helpers and seed commands are retired.
+  Do not restart the running service or run a second server on its database.
+- Run the API with `npm start` and the client with `npm run dev:fe` in a
+  second terminal. Open `http://localhost:5174/online/` or use the redirect
+  from `http://localhost:3000/`. Only the online workspaces are active.
+- Migrations: `npm run db:generate -- --name X`, then review the SQL by
+  hand. Use isolated, temporary databases for write tests.
+- For browser tests use a separate API port, SMTP disabled and a matching
+  Vite proxy. See `docs/tech/development.md`. The client imports Tabulator
+  and Mapbox from npm.
 
 ## Rules (from AGENTS.md)
 

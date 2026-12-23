@@ -1,3 +1,4 @@
+dist/
 node_modules/
 .file/
 .data/
@@ -9,4 +10,4 @@ node_modules/
 *.sqlite-shm
 *.sqlite-wal
 .obsidian/
-docs/data/real/
+/docs/data/

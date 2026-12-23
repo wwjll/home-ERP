@@ -6,6 +6,7 @@
   considered)
 - Updated: 2026-12-17 (hosting is self-hosted Node + SQLite, ADR-0001; the
   portability rules stay, the Workers CPU rationale is dropped)
+- Updated: 2026-12-23. The active API and client are in `online/`. See [ADR-0015](0015-online-entry-points.md).
 
 ## Context
 
@@ -92,8 +93,8 @@
 ## Not decided here
 
 MCP server and OAuth libraries (AUTH-03) and test tooling. Decided elsewhere
-since: the front end stays plain JavaScript in `apps/web` (the React rewrite
-planned on 2026-12-11 was withdrawn on 2026-12-21), request validation (Zod),
+since: the new client-rendered front end is `online/fe` (ADR-0012), while
+`apps/web` remains the production reference during migration, request validation (Zod),
 email sending (ADR-0011) and the repository layout (ADR-0006).
 
 ## Consequences

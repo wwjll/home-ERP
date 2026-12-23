@@ -20,3 +20,6 @@ apply to the current product. The reason and date remain in
 | UI-08 | Withdrawn (2026-12-21): was an admin-only System Flow Overview generated from the prototype's flow map. The flows are simple enough for the PRD; the map and its generator are deleted. | — | Withdrawn 2026-12-21 | Withdrawn |
 | BKP-01 | Withdrawn (2026-12-17): was seven days of D1 Time Travel history. Hosting is self-hosted Node + SQLite (ADR-0001), so database history comes from the snapshots in BKP-02. | Must | Agreed; withdrawn 2026-12-17 | Withdrawn |
 | BKP-06 | Withdrawn (2026-12-17): was Cron-triggered exports to R2 on Cloudflare. The deployed server runs the same scheduler, so BKP-04 applies unchanged (ADR-0005). | Should | Proposed 2026-12-17; withdrawn 2026-12-17 | Withdrawn |
+| DEV-01 | Withdrawn. The floating control switched between two data sets. | Should | Stated | Withdrawn |
+| DEV-02 | Withdrawn. Reset deleted a database and reloaded its seed files. | Should | Stated | Withdrawn |
+| DEV-03 | Withdrawn. Save exported one JSON file per table for later seeding. | Should | Stated | Withdrawn |

@@ -26,7 +26,7 @@
 |------|------------|
 | Product | A catalog entry identified by its code, with an optional category. |
 | Code | Unique identifier of a product, usually the model code (e.g. `F5A+`). One code covers many units. |
-| Stock line | A quantity of one product in one home warehouse sharing the same physical status and settled value. Can be a single unit or a batch; partial operations split the line. Has notes. |
+| Stock line | A quantity of one product in one home warehouse sharing the same physical status and settled value. Can be a single unit or a batch; partial operations split the line. Has notes and an optional delivery due date (应送货时间). |
 | Physical status | Where an item is in the handling flow: `Pending`, `Available`, `Boxed`, `Shipped`, `Disposed`. |
 | Settled | Whether the partner has been credited for the item: settled yes/no. Set by the partner, and set automatically on linked stock when a task is approved (INV-04). Independent of physical status. |
 | Pending | Received but not yet processed. |
@@ -46,8 +46,8 @@
 | Outbound order | The record for shipping stock to another place, with its boxes and what each box contains. It is created as a shipping plan, and its boxes ship in shipment batches. The list shows it under Plan, Process and History (OUT-10). |
 | Shipping plan | An outbound order while boxes are packed and assigned to shipment batches: title, destination, notes and boxes. Saving it reserves the box contents (OUT-04). |
 | Box | One package in an outbound order, with its products and quantities and an optional size, weight and label. |
-| Shipment batch | Boxes of one shipping plan that ship together, with a name, an optional date and an optional inbound number. `Processing` until every box is completed or returned, then `Completed` (OUT-08). |
-| Inbound number | The number a shipment is received under at its destination; it is also the tracking number. Optional; belongs to a shipment batch, or to a completed order without batches (CF-10). |
+| Shipment batch | Boxes of one shipping plan that ship together. Batches share the plan title and have their own optional ship date and inbound number. `Processing` until every box is completed or returned, then `Completed` (OUT-08). |
+| Inbound number | The number a shipment is received under at its destination; it is also the tracking number. Optional; belongs to a shipment batch (CF-10). |
 
 ## Work and money
 

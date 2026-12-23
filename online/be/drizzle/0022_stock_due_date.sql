@@ -1,0 +1,1 @@
+ALTER TABLE `stock_lines` RENAME COLUMN "record_time" TO "due_date";

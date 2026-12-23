@@ -2,6 +2,11 @@
 
 - Status: **Accepted**
 - Date: 2026-12-11
+- Updated: 2026-12-23. OUT-10 now converts each completed standalone order
+  to a plan with a single completed batch. This replaces the standalone
+  edit route and its separate stock reconciliation rules.
+- Updated: 2026-12-23. OUT-08 uses the shared plan title and identifies
+  batches by ID. The UI shows their ship dates and inbound numbers.
 - Updated: 2026-12-22 (the draft, submit and complete routes of the earlier
   order flow were removed; completed orders without batches keep
   `PATCH /api/records/:id`, OUT-10; the tracking number was removed, CF-10)
@@ -28,15 +33,21 @@ from different receipts with different settled and multiple-returns values.
   line ids on the box. Completing, returning a completed box and releasing
   change exactly those lines, after checking that they still match the box
   contents.
-- A batch stores its name, optional date and a snapshot of each box with a
-  status (`processing`, `completed`, `returned`). Batch state, counts and
-  plan progress are derived when the record is read.
+- A batch stores its ID, creation time, optional ship date and inbound
+  number, and a snapshot of each box with a status (`processing`, `completed`,
+  `returned`). Batch state, counts and plan progress are derived when the record is read.
 - Every change writes the record, the stock line changes and the audit
   entry in one batch inside the serialized write, so a failed or concurrent
   request cannot reserve or ship stock twice.
 - The routes live under `/api/shipping-plans`. Reading uses the existing
-  `/api/records` endpoints. Completed orders without batches are
-  read and edited there too (OUT-10).
+  `/api/records` endpoints. All outbound writes use the plan and batch
+  lifecycle, including shipments made before plans existed (OUT-10).
+- On opening the database, upgrade standalone orders in one transaction.
+  Retain each record ID and its timestamps, move the inbound number to the
+  batch, and use only explicit shipping dates. Allocate the order's own
+  shipped units in box order by product, oldest stock first. Split only at
+  box boundaries. Preserve receipt, settlement, dates, notes and task links.
+  Abort on a mismatch. A converted order no longer matches the upgrade.
 
 ## Consequences
 

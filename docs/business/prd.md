@@ -29,7 +29,7 @@ Model: role-based access control plus data scoping.
   creates, assigns and approves tasks, reviews requests, and manages custom
   fields. Partner work (receiving, processing,
   stock lines, the catalog, shipping plans, shipment batches and their
-  inbound numbers, completed orders) is done only while acting as a partner
+  inbound numbers, completed batches) is done only while acting as a partner
   (OUT-07, CF-10).
 - **Partner** (one account per household in v1): only their own home warehouses
   and their own tasks, orders, requests and messages.
@@ -46,7 +46,7 @@ Model: role-based access control plus data scoping.
 | Record receipts | Act as the partner, then select their warehouse | Any owned warehouse |
 | Process items (mark done) | Act as the partner, then select their stock line | Any owned warehouse, no approval needed |
 | Edit stock lines (notes, settled, dispose, restore) | Act as the partner (INV-08, INV-10) | Any owned warehouse |
-| Outbound | Act as the partner to create shipping plans, edit boxes, arrange shipment batches, set inbound numbers, complete, return and restore boxes, release boxes and edit completed orders (OUT-07, OUT-08, CF-10); in their own name upload box labels on plans and batches (OUT-06) | Own warehouse, including editing completed orders (OUT-07) |
+| Outbound | Act as the partner to create shipping plans, edit boxes, arrange shipment batches, set inbound numbers, complete, return and restore boxes, release boxes and edit batch details (OUT-07, OUT-08, CF-10); in their own name upload box labels on plans and batches (OUT-06) | Own warehouse, including completed batch actions (OUT-07) |
 | Act as a partner | Yes (PTN-03) | No |
 | Create and assign tasks | Yes | No |
 | Link stock to open tasks | Yes, in their own name or while acting (TSK-07) | Own tasks |
@@ -77,7 +77,7 @@ Each requirement ID lives in exactly one file. Withdrawn IDs are in `withdrawn.m
 | [Outbound: shipping plans](outbound-plans.md) | OUT-01, OUT-03, OUT-04, OUT-05, OUT-07 |
 | [Outbound: boxes](outbound-boxes.md) | OUT-06, OUT-09 |
 | [Outbound: shipment batches and inbound numbers](outbound-batches.md) | OUT-08; CF-10 |
-| [Outbound: the outbound list and completed orders](outbound-orders.md) | OUT-10; LCK-03 |
+| [Outbound: the outbound list and completed batches](outbound-orders.md) | OUT-10; LCK-03 |
 | [Tasks](tasks.md) | TSK |
 | [Requests](requests.md) | REQ |
 | [Messages and notifications](messages.md) | MSG |
@@ -85,7 +85,7 @@ Each requirement ID lives in exactly one file. Withdrawn IDs are in `withdrawn.m
 | [Online first with offline fallback](offline.md) | OFF |
 | [Web UI](../ui/style.md) | UI |
 | [Backup](../tech/backup.md) | BKP |
-| [Development tools](../tech/development.md) | DEV |
+| [Development data](../tech/development.md) | — |
 | [Non-functional requirements](../tech/nfr.md) | NFR |
 | [AI access (MCP)](../tech/ai/mcp.md) | AI; LCK-04 |
 | [Glossary](glossary.md) | — |

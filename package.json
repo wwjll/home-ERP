@@ -3,20 +3,27 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "apps/api",
-    "apps/web"
+    "online/be",
+    "online/fe"
   ],
   "engines": {
     "node": ">=24"
   },
   "scripts": {
-    "dev": "node --env-file-if-exists=.env --watch apps/api/src/index.ts",
-    "start": "node --env-file-if-exists=.env apps/api/src/index.ts",
-    "owner": "node --env-file-if-exists=.env apps/api/src/owner.ts",
-    "backup": "node --env-file-if-exists=.env apps/api/src/backup.ts",
-    "seed": "node --env-file-if-exists=.env apps/api/src/seed.ts",
-    "db:generate": "drizzle-kit generate --config apps/api/drizzle.config.ts",
-    "check": "tsc --noEmit -p apps/api/tsconfig.json && npm run check -w @home-erp/web"
+    "dev": "node --env-file-if-exists=.env --watch online/be/src/index.ts",
+    "dev:fe": "npm run dev -w @home-erp/online-fe -- --port ${VITE_PORT:-5174} --strictPort",
+    "start": "node --env-file-if-exists=.env online/be/src/index.ts",
+    "owner": "node --env-file-if-exists=.env online/be/src/owner.ts",
+    "backup": "node --env-file-if-exists=.env online/be/src/backup.ts",
+    "db:generate": "drizzle-kit generate --config online/be/drizzle.config.ts",
+    "check": "npm run check --workspaces",
+    "test": "node --test online/be/test/*.test.mjs",
+    "dev:be": "npm run dev --",
+    "start:be": "npm start --",
+    "db:generate:be": "npm run db:generate --",
+    "test:be": "npm test --",
+    "owner:be": "npm run owner --",
+    "backup:be": "npm run backup --"
   },
   "devDependencies": {
     "@types/node": "24.19.4",

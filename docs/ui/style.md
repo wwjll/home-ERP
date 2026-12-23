@@ -1,5 +1,12 @@
 # Web UI
 
+The online client preserves the layout and interactions recorded in Git at
+`71f36f6:apps/web/public`, including the shell, typography, icons, bilingual copy,
+permissions, mobile states, dialogs and keyboard behavior. Apply current
+requirements where they differ. In particular, use the shared plan title
+and updated outbound columns (OUT-08, OUT-10, CF-10). Retired development
+controls stay removed (ADR-0014).
+
 > Part of the PRD ([`../business/prd.md`](../business/prd.md)): roles, permission matrix, legend and index.
 
 | ID | Requirement | Priority | Source | Implementation |
@@ -35,7 +42,7 @@
 
 Owner preference: rounded, clean, consumer-app feel; avoid the dense look of
 typical Chinese enterprise software. The tokens are in
-`apps/web/public/app.css`; references are in `references/linear/`.
+`online/fe/src/styles/app.css`; references are in `references/linear/`.
 
 | Token | Value |
 |---|---|
@@ -162,25 +169,6 @@ field. The confirmation page for a verification link
 account and binds the email on **Confirm**. Theme and language controls sit in
 the top right corner.
 
-### Debug control
-
-With `DEBUG_PANEL=1` every page, the sign-in page included, shows a small
-round database button in the top right corner, level with the page header,
-whose actions make room for it (DEV-01, DEV-02). It is collapsed by default;
-clicking it opens a **Debug** panel below it, and clicking it again or the
-close (×) button at the panel's top right closes it. A two-button switch picks
-**Test data** (`.data-test`) or **Real data** (`.data`); clicking the other
-one reopens the server on that database at once. A line below names the
-directory and the seed folder. **Reset data** runs the seed for the data set
-in use after the directory name is typed; while it runs the button reads
-"Resetting…", and the panel then shows the seed's summary line. **Save current
-data** (DEV-03) sits above it and rewrites the seed folder's table files
-without a confirmation; the line under the switch shows when they were last
-saved. Both buttons work for either data set. The panel stays open after an
-action and across page changes. Saving keeps the user on the current page;
-switching or resetting while signed in ends the sign-in and shows the sign-in
-page.
-
 ### Overview
 
 A Mapbox map of North America fills the page (ADR-0009), with a column of
@@ -204,7 +192,7 @@ units in that warehouse, by product code, with its category and the available
 quantity; clicking a product opens the Inventory page filtered to that
 warehouse, product and Available, and a "View all" link next to the section
 title opens it for the whole warehouse. Past shipments are listed newest
-first: completed outbound orders and completed shipment batches, each with its
+first: completed shipment batches, each with its
 date, units and boxes. Shipments without a destination are listed but cannot
 be selected. Clicking a shipment draws its driving route on the map, fitted to
 the area right of the panel, and the panel shows that shipment's units, boxes,
@@ -330,17 +318,23 @@ section tells the stage, the list has no **Status** column.
 
 - **Plan** (计划): shipping plans.
 - **Process** (进行中): one row per shipment batch that is still processing. A
-  batch row shows the batch name with its plan's title under it and opens that
-  batch.
-- **History** (已送仓): completed batches, and completed orders without
-  batches. A batch moves here by itself once every box is completed or
+  batch row shows the plan title once and opens that batch by ID.
+- **History** (已送仓): completed batches, including migrated shipments.
+  A batch moves here by itself once every box is completed or
   returned (OUT-08).
 
-Process and History add a fixed **Inbound number** column after **Updated**
-(CF-10); it is an input for the partner, or an admin acting as one, while the
-row is in Process. Custom columns follow it; a batch row shows its plan's
-custom values. The **Created** column of a batch row is the time the batch was
-created (older batches without it use the plan's). Every section follows the
+All three sections show **Title** (标题), **Warehouse** (仓库), **Updated**
+(更新时间) and **Due date** (到期时间). List the distinct known
+`stock_lines.due_date` values in time order for this row's boxes. Show a
+dash if none are known. Omit returned snapshots. A plan row covers its
+unassigned boxes. A batch row covers the boxes still assigned to it.
+Process and History also show **Ship date** (送仓日期) and **Inbound number**
+(入库单号) in adjacent columns after **Due date**. Show a dash for missing
+values in read-only cells. The inbound number is an input for the partner
+or an admin acting as one while the row is in Process (CF-10). Custom
+columns follow it. Each batch row shows the custom values of its plan.
+Creation time stays in the data for filtering. A state filter matches the
+plan or the individual batch shown in a row. Every section follows the
 filters; an empty section shows a short empty note.
 
 **Custom columns** (CF-10): for admins, a bar above the table shows the number
@@ -384,9 +378,10 @@ previous range.
 Plan and batch rows open separate views (OUT-04, OUT-08, OUT-09, OUT-10). The
 title link and the full row share the same destination. A plan uses
 `#orders/<planId>`. A batch uses `#orders/<planId>/<batchId>` and keeps its
-URL on completion. The page shows the selected title and state, and box
-numbers stay those of the original plan. Item, box, weight and volume totals
-follow the main table only.
+URL on completion. The page shows the plan title and the selected state.
+Batch details show the ship date and inbound number. Box numbers stay those
+of the original plan. Item, box, weight and volume totals follow the main
+table only.
 
 There is no details, status, custom fields or attachments card, so the page
 has no side column. The state pill sits in the page header next to **Back to
@@ -395,17 +390,16 @@ number and notes show in the edit forms.
 
 Every detail page the partner can change has one fold named **Edit**, right
 above the box section heading: a plan edits the title, notes and destination;
-a shipment batch edits the batch name, date and inbound number (OUT-08,
-CF-10); a completed order edits its details (cards view) or the whole order
-(list view). Admins see it only while acting as the partner.
+a shipment batch edits its ship date and inbound number (OUT-08,
+CF-10). Admins see it only while acting as the partner.
 
 - **Item totals** are a horizontal bar chart: one row per product with its
   code and category, a bar scaled to the largest quantity and the quantity at
   the end; the section title gives the unit total.
 - **Plan boxes.** The heading shows "N/M boxes assigned", and only unassigned
   boxes are listed. A box can be edited, or released after a confirmation.
-  Below them, **Create shipment batch** takes a name and an optional date and
-  moves the selected boxes into a new batch.
+  Below them, **Create shipment batch** accepts an optional ship date and
+  inbound number and moves the selected boxes into a new batch.
 - **Shipment batch.** Only the selected batch appears, with its date and
   completed, returned and processing counts. Process lists processing boxes,
   History completed boxes. Collapsed sections keep the completed boxes while a
@@ -434,7 +428,7 @@ available.
 
 Boxes show as cards by default; a **Cards / List** switch beside the section
 title shows the packing table instead and is remembered in the browser. Each
-card has the box number, its status pill (none on orders without batches), a
+card has the box number, its status pill, a
 carton drawing, a stats row (units, size, m³, kg) and the label row.
 
 - The carton is drawn to one scale per page (length → width, height → height,
@@ -458,12 +452,9 @@ carton drawing, a stats row (units, size, m³, kg) and the label row.
   calculated.
 - A partner, or an admin acting as one, edits a plan box there (size, weight,
   products, release; save changes only the difference); a dashed **Add box**
-  card opens the same form empty. The boxes of a completed order without
-  batches are edited the same way (OUT-07, LCK-03): save reconciles shipped
-  stock, **Remove box** drops the box, and the **Edit** fold keeps only the
-  title, notes, destination and inbound number. Every other card opens
-  read-only. The list view keeps the edit dialog, and for completed orders the
-  full **Edit** form.
+  card opens the same form empty. Batch boxes open read-only. Return a box
+  to the plan before editing or releasing it (OUT-07, LCK-03). The list view
+  keeps the edit dialog for unassigned boxes.
 - Completed and Returned folds use compact cards (units and weight only, no
   status pill; the fold title names the state).
 

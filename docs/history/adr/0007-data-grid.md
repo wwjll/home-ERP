@@ -4,6 +4,7 @@
 - Date: 2026-12-09
 - Updated: 2026-12-21 (in-place edits withdrawn with SUP-08; the grid is
   read only)
+- Updated: 2026-12-23. The online client imports Tabulator and its CSS directly from npm. See [ADR-0015](0015-online-entry-points.md).
 
 ## Context
 

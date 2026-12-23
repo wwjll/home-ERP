@@ -5,13 +5,14 @@ one. The reorganization is in progress (started 2026-12-21).
 
 ## Status
 
-- Done: seed data moved from `03-data/` to `data/`, together with the code
-  (`apps/api/src/seed.ts`, `apps/api/src/debug.ts`) and `.gitignore`.
+- 2026-12-23: the seed folders were retired. SQLite is the only working
+  copy of business data (ADR-0014).
 - Done: ADRs moved from `02-design/adr/` to `history/adr/` unchanged, and
   `decision-review.md` translated into `history/decisions.md`; the Chinese
   original is in `archive/`. Links in the PRD and `AGENTS.md` are updated.
-- Withdrawn 2026-12-21: the frontend migration proposal
-  (`04-migration/`) is deleted, and no `migration/` folder is created.
+- 2026-12-23: `online/fe` and `online/be` are the only active workspaces.
+  The original `apps/` directory was removed (ADR-0015). Its last version is in Git at `71f36f6:apps`.
+  The deleted `04-migration/` proposal remains in history only.
 - Done 2026-12-21: `01-requirements/` moved and deleted. The PRD is split into
   one file per module (index in `business/prd.md`); rows moved verbatim and
   were checked by script (135 rows, none lost or changed). LCK-03, dropped by
@@ -35,7 +36,6 @@ one. The reorganization is in progress (started 2026-12-21).
 | `tech/` | Technical design: backup, development tools, AI integrations and non-functional requirements | How is it built and run? |
 | `tech/ai/` | MCP and CLI access for AI tools and scripts | How do AI clients use it? |
 | `history/` | Decision history: ADRs (`adr/`) and the owner's business decisions (`decisions.md`), with a timeline in `history/README.md` | Why is it this way? |
-| `data/` | Seed data, one JSON file per database table: `test/` (tracked) and `real/` (ignored by git, never commit it) | — |
 | `archive/` | Superseded documents, kept for reference only | — |
 | `TODO.md` | Deferred work and pending checks | — |
 
@@ -78,7 +78,7 @@ Folder names carry no number prefixes.
 | `02-design/references/` | `ui/references/` (done, unchanged) |
 | `02-design/adr/` | `history/adr/` (done, unchanged) |
 | `02-design/interaction-map.md` | Deleted 2026-12-21 with its generator and the prototype (UI-08 withdrawn) |
-| `03-data/` | `data/` (done) |
+| `03-data/` | Retired with the JSON seed files (ADR-0014) |
 
 ## Rules for the move
 

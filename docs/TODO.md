@@ -20,21 +20,20 @@
 - [ ] **Unused shipping-plan routes**: `POST
   /api/shipping-plans/:id/batches/:batchId/complete` and
   `.../batches/:batchId/boxes/:boxId/actions` in
-  `apps/api/src/operations/shipping-plans.ts` are no longer called; batch box
+  `online/be/src/operations/shipping-plans.ts` are no longer called; batch box
   actions use `.../batches/:batchId/actions` (OUT-08, ADR-0008). Remove them
   and keep their test coverage on the selection route.
 
 - [ ] **`receipt_items` in the database page (SUP-07)**: the table of products
   per receipt (added 2026-12-20, migration `0017`, RCV-02) is missing from the
-  hard-coded table list in `apps/api/src/database-viewer.ts`, so a
+  hard-coded table list in `online/be/src/database-viewer.ts`, so a
   multi-product receipt shows only its summary (first product, total
   quantity). Add it read only, with the label 收货明细 / Receipt items, and
-  add multi-product receipts to the test seed
-  (`docs/data/test/receipt_items.json` is empty).
+  cover multi-product receipts in a temporary test database.
 - [ ] **Partner custom columns (CF-03)**: partners add and delete columns for
   their own warehouse's orders. Built but switched off: set
-  `partnerColumns = true` in `apps/api/src/order-fields.ts` and
-  `apps/web/public/views/shared.js` and test with a partner account. Partners
+  `partnerColumns = true` in `online/be/src/order-fields.ts` and
+  `online/fe/src/app/navigation.ts` and test with a partner account. Partners
   do not edit custom values now (CF-12), so decide first whether they may fill
   in their own columns. Not built: admins making a partner's column global
   (CF-04) or locking a column (CF-05).
@@ -51,26 +50,34 @@
   2026-12-22): only a task can hold a reference link.
 - [ ] **Offline fallback (OFF-02 to OFF-07), not built** (checked 2026-12-21):
   only OFF-01 holds, since every save goes straight to the server. A failed
-  request shows "Could not reach Home-ERP" (`apps/web/public/client.js`), with
+  request shows "Could not reach Home-ERP" (`online/fe/src/data/api-client.ts`), with
   no device outbox, unsynced banner, reminders, **Sync now**, re-validation on
   sync or "needs attention" list. Requests carry no unique ID (OFF-06), and
   there is no cache of loaded data (OFF-07).
 - [ ] **Installable PWA (UI-02), not built** (checked 2026-12-21):
-  `apps/web/public/index.html` has no web app manifest and there is no service
+  `online/fe/index.html` has no web app manifest and there is no service
   worker, so the app cannot be added to the home screen as an app or open
   offline (NFR-01, OFF-07).
 - [ ] **Product search (RCV-03), not built** (checked 2026-12-22): receipt and
   box forms pick the product from a plain list (`product` in
-  `apps/web/public/views/shared.js`). Add search by code so a long catalog
+  `online/fe/src/shared/fields.js`). Add search by code so a long catalog
   stays easy to use.
 - [ ] **Task category, per-piece reward and completed quantity (TSK-02,
   TSK-03, TSK-05), not built** (checked 2026-12-22): a task stores one fixed
-  reward and its currency (`apps/api/src/operations/records.ts`). Missing: the
+  reward and its currency (`online/be/src/operations/records.ts`). Missing: the
   category label (`Paid task` / `Small task`); the per-piece reward (unit
   price × confirmed quantity); the completed quantity a partner submits and
   the admin confirms; more than one reference link on a task, and a link field
   on the result (it is free text). Rewards are negotiated as a single agreed
-  amount for now (`docs/data/test/README.md`).
+  amount for now (TSK-03).
+- [ ] **Remaining structured fields in stock line notes (INV-08, INV-10)**
+  (raised 2026-12-23): with the delivery due date defined in INV-01, decide how to
+  store the batch label and import source. Examples include `Refurbished
+  batch. 3 damaged of 13` and `Notion 出入库 · 计划送仓`. Decide whether to
+  drop counts already shown by disposed lines and how to preserve per-unit
+  notes if they no longer cause splits. The current split rule still applies
+  (`online/be/src/operations/stock.ts`). Keep the existing stock statuses
+  and migrate existing rows through Drizzle.
 
 ## Features (after v1)
 
@@ -102,7 +109,7 @@
   starting from the current app. Needs owner approval first (uploads
   fake-data UI to an external service and uses paid credits).
 - [ ] **Floating "Act as a partner" button**: now a plain round icon button
-  (`actFloat` in `apps/web/public/views/shell.js`, `.act-float` in
+  (`actFloat` in `online/fe/src/components/auth.js`, `.act-float` in
   `app.css`). Polish later: final icon and size, hover label or expand
   animation, how the acting state stands out, position on phones and
   overlap with the toast and table content.
@@ -118,7 +125,7 @@
     check that `Host`, cookies and `Set-Cookie` pass through.
   - Set `APP_URL` to the `workers.dev` address and test outbound SMTP port
     587 (ADR-0011). Add the address to the Mapbox token (ADR-0009).
-  - Run the real data set only, with `DEBUG_PANEL` off. Copy `.data/` and
+  - Use a consistent SQLite snapshot of `.data/home-erp.sqlite` and copy
     `.file/attachments/real/`; from then on that machine holds the only real
     data.
   - Run the file checks in ADR-0005 and a restore rehearsal (BKP-03).

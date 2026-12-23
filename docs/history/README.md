@@ -38,7 +38,10 @@ the decisions behind them.
 | 2026-12-15 to 2026-12-21 | Outbound sections, inbound number, task settlement, unit-by-unit stock, warehouse cards, debug control, file storage, migration plan, box size, multiple returns removed, partner-set Settled, multi-product receipts, partner-only stock, batch, catalog and completed-order work, tracking number ([decisions.md](decisions.md#2026-12-15-to-2026-12-21--decisions-recorded-from-the-prd)) | Business |
 | 2026-12-21 | Admin and partner permissions confirmed; inbound number only while acting; database page read only ([decisions.md](decisions.md#2026-12-21--admin-and-partner-permissions)) | Business |
 | 2026-12-21 | Settlement module removed; flow map, its generator and the `ui-v01` prototype deleted ([decisions.md](decisions.md#2026-12-21--settlement-removed-flow-map-retired)) | Business |
-| 2026-12-21 | Migration proposal withdrawn: no React rewrite, `docs/04-migration/` deleted ([decisions.md](decisions.md#2026-12-21--migration-proposal-withdrawn)) | Business |
+| 2026-12-21 | Migration proposal withdrawn ([decisions.md](decisions.md#2026-12-21--migration-proposal-withdrawn)) | Business |
+| 2026-12-22 | New frontend workspace restarted: React + TypeScript + Vite in `online/fe` ([decisions.md](decisions.md#2026-12-22--new-frontend-workspace-restarted)) | Business |
+| 2026-12-22 | [ADR-0012](adr/0012-frontend-stack.md) Frontend stack and coexistence | Technical |
+| 2026-12-23 | [ADR-0013](adr/0013-backend-workspace.md) Backend workspace migration | Technical |
 | 2026-12-22 | Task category, per-piece reward and completed quantity kept but deferred to the TODO ([decisions.md](decisions.md#2026-12-22--unbuilt-task-features-deferred)) | Business |
 | 2026-12-22 | Outbound orders take files only as box labels, enforced by the API ([decisions.md](decisions.md#2026-12-22--outbound-orders-take-only-box-labels)) | Business |
 | 2026-12-22 | Glossary holds only terms in use: withdrawn and unbuilt terms deleted ([decisions.md](decisions.md#2026-12-22--glossary-holds-only-terms-in-use)) | Business |
@@ -50,6 +53,9 @@ the decisions behind them.
 | 2026-12-22 | Requirements aligned with the code: settled lines stay editable, orders from tasks withdrawn, custom fields narrowed to text on outbound orders ([decisions.md](decisions.md#2026-12-22--requirements-aligned-with-the-code)) | Business |
 | 2026-12-22 | Partner backup downloads leave out the audit log; admin snapshots keep it; the super admin badge is dropped ([decisions.md](decisions.md#2026-12-22--partner-backups-without-the-audit-log-badge-dropped)) | Business |
 | 2026-12-22 | Partner backup downloads include the products and quantities of each receipt ([decisions.md](decisions.md#2026-12-22--receipt-products-in-partner-backups)) | Business |
+| 2026-12-23 | [ADR-0014](adr/0014-single-database.md) One persistent SQLite database, data switching and JSON seeds retired | Technical |
+| 2026-12-23 | [One outbound order lifecycle](decisions.md#2026-12-23--one-outbound-order-lifecycle) and list columns | Business |
+| 2026-12-23 | [ADR-0015](adr/0015-online-entry-points.md) Online workspaces, local entry points and removal of the legacy application | Technical |
 
 ## Not yet recorded here
 

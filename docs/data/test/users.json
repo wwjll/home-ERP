@@ -1,6 +1,0 @@
-[
-  {"id":"dfc8ea44-7f6d-44e5-9fcd-fc37c325d11c","username":"admin","alias":"Owner","role":"superAdmin","password_hash":"scrypt-v1$pNJUpQOut3qtvzW6W3fV1g$s74qoNV_fBe0_F_28JwwWAm2EEQnvRmbqkEUrfma8sIzF1hxt6PUTW7uB9JGsgdZwSXeaHN5FQSefjDK72v5LQ","active":1,"failures":0,"locked_until":null,"language":"en","theme":"system","email":null},
-  {"id":"faed640c-e8b5-477b-a60e-c6231e53bf8d","username":"zp","alias":"zp","role":"admin","password_hash":"scrypt-v1$knVEnY8j_IzG-rwa0XjphQ$VbS38dZajgyk21tSEuAjwT_uRzODKCYRM1NiFQoGfgZ5eUkOHjuwBu2cQnLSM41e_DF6Z9LDXgBLGU5t5FKmbw","active":1,"failures":0,"locked_until":null,"language":"zh","theme":"system","email":null},
-  {"id":"e1d41c4a-a34c-41ef-b4ba-b3842997a076","username":"mike.w","alias":"Mike.W","role":"partner","password_hash":"scrypt-v1$SHERFn-U1JsUg5F_ryQJGg$ZYgVeH4fpXUCyvm6UoIhnQ8jz2qHEXXiiJk_IXxzaKeXj3g9Rg2gFC368UZcyhMnhBCktcvObE3r8UkYwt5GJA","active":1,"failures":0,"locked_until":null,"language":"zh","theme":"system","email":null},
-  {"id":"5dba3123-737a-4e36-9bf4-af751181b339","username":"lily.c","alias":"Lily.C","role":"partner","password_hash":"scrypt-v1$FTBklRf2uLjxGXlTjKKlWw$1gXbpHBEbRWRlHGbp1DmnGgqiMIB49R_99Oj7lQ0c3B9z3VucMXqpYMWUVtbbgWzJm2lWpJiqcKJCrMdfvf35Q","active":1,"failures":0,"locked_until":null,"language":"zh","theme":"system","email":null}
-]

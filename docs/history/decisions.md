@@ -242,10 +242,9 @@ state and logic, and the app builds the UI and interaction.
 [Router docs](https://tanstack.com/router/latest/docs/quick-start),
 [Table docs](https://tanstack.com/table/latest/docs/overview)
 
-**Now:** withdrawn 2026-12-21 with the migration proposal: no React rewrite
-is planned, `apps/web` stays the frontend and the database viewer keeps
-Tabulator (ADR-0007). See
-[2026-12-21 · Migration proposal withdrawn](#2026-12-21--migration-proposal-withdrawn).
+**Now:** React + TypeScript + Vite with TanStack Router, Query, Form and Table
+is the new client-rendered frontend in `online/fe`. The database viewer keeps
+Tabulator (ADR-0007), and Overview keeps Mapbox (ADR-0009). See ADR-0012.
 
 ## 2026-12-11 · Inventory and outbound visual samples
 
@@ -307,7 +306,7 @@ development):
 - Stock lines can be queried by warehouse. A reimbursement allows only one
   active evidence image.
 
-**Now:** the frontend migration is withdrawn (2026-12-21). Batch box
+**Now:** completed orders now migrate to shipment batches (2026-12-23). Batch box
 actions moved to `POST /api/shipping-plans/:id/batches/:batchId/actions` with
 box selections (OUT-08); the per-box route is unused and due for removal
 (`../TODO.md`).
@@ -370,7 +369,7 @@ the PRD was corrected to match the code.
 | The warehouse partner edits completed outbound orders under History; admins only while acting. Older submitted orders are still reviewed by admins in their own name (complete, recall, cancel). | Admins edited completed orders directly | LCK-03, OUT-07 | `PATCH /api/records/:id` (`requirePartner`), `recordActions` in `records.ts` |
 | The tracking number is the inbound number of each shipment batch; forms show no separate tracking field. | A tracking number on the plan | OUT-04, CF-10 | The forms in `views/records.js`; the API still accepts and stores a plan's `tracking` value for existing data |
 
-**Now:** all hold, with these changes. Older draft, submitted and cancelled orders are
+**Now:** standalone order editing ended with the move to batches on 2026-12-23. The debug control was retired on 2026-12-23 (ADR-0014). Older draft, submitted and cancelled orders are
 gone since 2026-12-22, see
 [Earlier outbound flow removed](#2026-12-22--earlier-outbound-flow-removed).
 The plan's `tracking` value is gone too, see
@@ -396,8 +395,7 @@ Changes: `PUT /api/records/:id/inbound-number` requires a partner
 inbound number read only to admins not acting (CF-10). The database grid has
 no editors (`apps/web/public/views/database.js`), and SUP-08 is withdrawn.
 
-**Now:** holds, except the review of older submitted orders, removed on
-2026-12-22.
+**Now:** the review of older submitted orders ended on 2026-12-22. Completed shipments use the same batch permissions since 2026-12-23.
 
 ## 2026-12-21 · Default warehouse removed
 
@@ -468,7 +466,7 @@ and the frontend stack ADR is not written. The documentation reorganization
 in `docs/README.md` goes on without the proposal. The unused shipping-plan
 routes from the proposal moved to `../TODO.md`.
 
-**Now:** holds.
+**Now:** the frontend decision was superseded on 2026-12-22. The online client is active as of 2026-12-23 (ADR-0015).
 
 ## 2026-12-22 · Unbuilt task features deferred
 
@@ -531,7 +529,7 @@ under History and are still edited by the partner (LCK-03). No stored record
 was in a removed state. OUT-07, OUT-10, CF-02, CF-10, CF-12, SUP-06, the
 permission matrix, the message events, the glossary and `../ui/style.md` follow.
 
-**Now:** holds.
+**Now:** standalone orders migrate to the same batch model and permissions as all other shipments (OUT-10, 2026-12-23).
 
 ## 2026-12-22 · Admins upload box labels in their own name
 
@@ -544,7 +542,7 @@ Changes: documentation only. OUT-06, OUT-07, the permission matrix and
 completed order without batches still needs acting as the partner
 (`apps/api/src/files.ts`).
 
-**Now:** holds.
+**Now:** standalone orders migrate to the same batch model and permissions as all other shipments (OUT-10, 2026-12-23).
 
 ## 2026-12-22 · Tracking number and partner-editable columns removed
 
@@ -690,5 +688,126 @@ Changes: the partner's JSON file has a `receipt_items` table with the rows of
 their own receipts (BKP-05, `apps/api/src/backups.ts`). Receipts recorded
 before migration `0017` have no rows there; they held one product each, so the
 receipt row is complete.
+
+**Now:** holds.
+
+
+## 2026-12-22 · New frontend workspace restarted
+
+| Question | Owner's answer |
+| --- | --- |
+| Should the frontend migration restart after it was withdrawn on 2026-12-21? | Yes. Build `online/fe` with React, TypeScript and Vite, using TanStack Router, Query, Form and Table. Keep `apps/web` as the production reference while every page and interaction is checked against it. |
+
+Changes: the new frontend workspace is added to the npm workspaces. It is a
+client-rendered application with a Vite proxy for `/api`; its base path is
+`/online/`. The database page continues to use Tabulator (ADR-0007), and
+Overview continues to use Mapbox (ADR-0009). This decision supersedes the
+2026-12-21 withdrawal for the frontend only. The CLI, MCP, hosting and API
+work remain unchanged.
+
+**Now:** the stack holds. The original client is available in Git history (ADR-0015).
+
+
+## 2026-12-23 - Backend workspace moved to online/be
+
+| Question | Owner's answer |
+| --- | --- |
+| Where should the backend live while the frontend moves to `online/fe`? | Move the backend source, migrations, seed tools and tests to `online/be`. Keep every `apps` workspace in the repository during verification. |
+| Should the build include runtime database files, attachments or backups? | No. Build rules may describe `dist`, but runtime data stays in external VPS storage and deployments must not overwrite it. |
+
+Changes: `online/be` is the new backend workspace and `apps/api` remains a
+compatibility copy. The API contract and environment variables stay unchanged.
+The root `dist` layout is documented, but no build is run as part of this
+decision.
+
+**Now:** ADR-0014 retires the seed tools. ADR-0015 removes the legacy workspaces and the `apps/` directory.
+
+## 2026-12-23 · Stock line record time
+
+| Question | Owner's answer |
+| --- | --- |
+| Which part of the existing stock line notes should have its own field? | Extract the date into `record_time` (记录时间). Leave it null when there is no date in the notes. |
+
+INV-01 keeps the remaining text in `notes`. The online backend and the two
+seed files use the existing import convention for date-only values, noon UTC
+in Unix milliseconds. The migration reads only the line's own notes and
+preserves its creation time. Splitting a line copies its record time.
+
+**Now:** superseded by the delivery due date decision below.
+
+## 2026-12-23 · Stock line delivery due date
+
+| Question | Owner's answer |
+| --- | --- |
+| What does the stock line date mean? | Rename `record_time` to `due_date` (应送货时间). It represents when delivery is due, independently of row creation and update times. |
+
+The delivery due date is optional and survives stock line splits (INV-01).
+The import date in SUP-06 does not supply a missing delivery due date.
+Migration `0022` keeps the existing values, including nulls. Dates from
+historical notes alone do not establish an agreed delivery deadline.
+
+**Now:** holds. The first upgrade of the working database leaves unknown
+deadlines null and preserves the original notes (INV-01).
+
+## 2026-12-23 · One working database
+
+| Question | Owner's answer |
+| --- | --- |
+| Which working data should remain? | Keep `.data` and remove `docs/data`, `.data-fe` and `.data-test`. The owner will use DBeaver for direct maintenance. |
+
+DEV-01 through DEV-03 are withdrawn. ADR-0014 keeps SQLite authoritative and
+preserves attachment storage, database backups and partner downloads.
+
+**Now:** holds.
+
+## 2026-12-23 · Delivery due dates on existing stock
+
+| Question | Owner's answer |
+| --- | --- |
+| Should dates in the 33 existing stock line notes become delivery deadlines? | Add `due_date` with null values on all 33 rows. Keep every note unchanged. |
+
+INV-01 leaves the deadline unknown until a delivery date is supplied. The
+pending migration adds the column without parsing the historical notes.
+
+**Now:** holds.
+
+## 2026-12-23 · Shipment batches share the shipping plan title
+
+| Question | Owner's answer |
+| --- | --- |
+| How should outbound shipments be identified? | Keep multiple batches per plan. Remove `batches[].name`, use the order's `title` and distinguish shipments by ship date and inbound number. |
+
+OUT-08, OUT-10, CF-10 and LCK-03 keep the partner's existing permissions.
+A title change on the plan is visible on all its batches. Batch IDs, box
+snapshots and status history remain intact. The migration removes only the
+name property of each batch in outbound order details. Completed orders
+without batches and historical audit entries keep their original data.
+
+**Now:** standalone orders migrate to the same batch model and permissions as all other shipments (OUT-10, 2026-12-23).
+
+## 2026-12-23 · One outbound order lifecycle
+
+| Question | Owner's answer |
+| --- | --- |
+| What happens to past shipments stored without batches? | Migrate them to the current shipping plan and shipment batch model. |
+| When should the new backend take over locally? | Take a SQLite snapshot, migrate the working data and switch port 3000 to `online/be`. |
+| Which columns identify an outbound order and its deadlines? | Show Title, Updated and Due date. Hide Created in the list. Read deadlines from the actual stock line values. |
+
+OUT-10 keeps the original order ID and title, with one completed batch for
+each former standalone order. Existing shipped quantities are apportioned
+by box. The normal return and restore rules apply, including confirmation
+that completed goods are physically in the warehouse (OUT-08).
+
+**Now:** holds.
+
+## 2026-12-23 · Restore the reference interface in the online client
+
+| Question | Owner's answer |
+| --- | --- |
+| How should the online frontend look and behave? | Match the original interface throughout. Keep only explicitly requested differences. |
+
+Preserve the outbound order and batch changes (OUT-08, OUT-10, CF-10).
+The React client uses the reference shell, controls, box cards, list
+views, selections and confirmations. The database remains unchanged.
 
 **Now:** holds.
