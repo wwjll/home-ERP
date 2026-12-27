@@ -33,11 +33,13 @@ export function confirmTyped(title, text, word, action = T('删除', 'Delete')) 
   });
 }
 export async function previewLabel(button) {
-  const url = '/api/files/' + encodeURIComponent(button.dataset.id);
+  const proof = button.dataset.action === 'preview-proof';
+  const id = encodeURIComponent(button.dataset.id);
+  const url = proof ? '/api/transactions/payments/' + id + '/proof' : '/api/files/' + id;
   const dialog = document.createElement('dialog');
   dialog.className = 'modal label-preview';
   dialog.setAttribute('aria-labelledby', 'label-preview-title');
-  dialog.innerHTML = `<header><h2 id="label-preview-title">${T('箱唛预览', 'Label preview')}</h2>
+  dialog.innerHTML = `<header><h2 id="label-preview-title">${proof ? T('付款凭证', 'Payment proof') : T('箱唛预览', 'Label preview')}</h2>
     <a class="btn sm" href="${url}" download>${T('下载', 'Download')}</a>
     <button type="button" class="icon-btn" data-action="close-dialog" aria-label="${T('关闭', 'Close')}" autofocus>${ic('x', 18)}</button></header>
     <div class="preview-body"><span class="c3" role="status">${T('正在加载…', 'Loading…')}</span></div>`;
@@ -74,6 +76,6 @@ export async function previewLabel(button) {
     }
     body.replaceChildren(media);
   } catch {
-    body.textContent = T('无法预览箱唛，请尝试下载。', 'Preview unavailable. Try downloading the label.');
+    body.textContent = T('无法预览，请尝试下载。', 'Preview unavailable. Try downloading the file.');
   }
 }

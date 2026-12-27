@@ -1,7 +1,6 @@
 import { T } from '../i18n/preferences';
 
 export const current = () => location.hash.slice(1).split('/');
-export const cents = (value) => Math.round(Number(value || 0) * 100);
 export const linkGone = () => T('这个链接无效或已过期，请回到“我的账户”重新发送。', 'This link is invalid or has expired. Send a new one from My account.');
 export const takenEmail = () => T('这个邮箱已被其他账户使用。', 'Another account already uses this email.');
 export const addressValues = (scope) => Object.fromEntries([...(scope?.querySelectorAll('input[name], select[name]') ?? [])].map((input) => [input.name, input.value]));
@@ -36,5 +35,3 @@ export const boxStockError = (error) => error.message === 'Not enough available 
   ? new Error(T('可用库存不足，装不下这一箱。', 'Not enough available stock for this box.'))
   : error.message.endsWith('Enter the size as length, width and height in cm')
     ? new Error(T('尺寸要填齐长、宽、高（厘米）。', 'Enter the size as length, width and height in cm.')) : error;
-export const taskStockError = (error) => error.message === 'A stock line of an outbound order can only be linked whole'
-  ? new Error(T('属于出库工单的库存明细只能整行关联。', 'A stock line of an outbound order can only be linked whole.')) : error;

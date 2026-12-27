@@ -1,7 +1,7 @@
 import { api } from '../../data/api-client';
 import { ic } from '../../shared/icons.js';
 import { T } from '../../i18n/preferences';
-import { admin, avatar, categoryName, date, esc, finalStates, page, pageName, totals } from '../../shared/fields.js';
+import { admin, avatar, categoryName, date, esc, page, pageName, totals } from '../../shared/fields.js';
 
 // Mapbox's CSP worker must be a same-origin asset under the Vite base.
 let overviewMap;
@@ -60,12 +60,30 @@ const routeText = (route) => `${(route.distance / 1000).toFixed(route.distance <
 // The Inventory page filtered to one warehouse's available stock, optionally one product.
 const stockHref = (warehouseId, code) => '#inventory/' + new URLSearchParams({ warehouse: warehouseId, ...(code ? { code } : {}), status: 'available' });
 
+// Measure the actual overlays, including the space reserved for the zoom buttons.
+function mapPadding(canvas, panel, side) {
+  const bounds = canvas.getBoundingClientRect();
+  const left = panel.hidden ? null : panel.getBoundingClientRect();
+  const right = side.offsetWidth ? side.getBoundingClientRect() : null;
+  if (getComputedStyle(side.querySelector('[data-cards]')).flexDirection === 'row') {
+    const top = Math.ceil((left ?? right).bottom - bounds.top) + 32;
+    return { top, bottom: 76, left: 36, right: 36 };
+  }
+  return {
+    top: 60, bottom: 76,
+    left: left ? Math.ceil(left.right - bounds.left) + 40 : 60,
+    right: right ? Math.ceil(bounds.right - right.left) + 40 : 60,
+  };
+}
+
 // `view.partnerId` limits the map to one partner's home warehouses; drawMap sets `view.apply` once the map is ready.
 async function drawMap(root, token, homes, history, stock, view) {
   const element = root.querySelector('[data-map]');
   const note = root.querySelector('[data-map-note]');
   const panel = root.querySelector('[data-map-panel]');
   const card = root.querySelector('[data-map-panel-body]');
+  const side = root.querySelector('.ov-side');
+  const padding = () => mapPadding(element, panel, side);
   const say = (text) => {
     note.textContent = text;
     note.hidden = false;
@@ -110,16 +128,17 @@ async function drawMap(root, token, homes, history, stock, view) {
   let openHome;
   let openPin;
   let selected = 0;
-  const showRoute = (coordinates) => {
+  let activeRoute;
+  const fitRoute = (coordinates, duration) => {
+    const bounds = coordinates.reduce((box, point) => box.extend(point), new mapboxgl.LngLatBounds(coordinates[0], coordinates[0]));
+    map.fitBounds(bounds, { padding: padding(), maxZoom: 15, pitch: 45, duration });
+  };
+  const showRoute = (coordinates, camera = {}) => {
+    activeRoute = coordinates;
     const source = map.getSource('route');
     source?.setData({ type: 'FeatureCollection', features: coordinates ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } }] : [] });
-    if (!coordinates) {
-      if (map.getPitch()) map.easeTo({ pitch: 0 });
-      return;
-    }
-    const bounds = coordinates.reduce((box, point) => box.extend(point), new mapboxgl.LngLatBounds(coordinates[0], coordinates[0]));
-    const left = panel.hidden ? 60 : Math.max(60, Math.min(panel.offsetWidth + 36, element.clientWidth - 160));
-    map.fitBounds(bounds, { padding: { top: 60, bottom: 60, left, right: 60 }, maxZoom: 15, pitch: 45 });
+    if (coordinates) fitRoute(coordinates, 600);
+    else map.easeTo({ pitch: 0, padding: padding(), ...camera });
   };
   // The panel at the top left lists the warehouse's available stock and past shipments; a shipment shows its route, units and date.
   const listCard = (home, card) => {
@@ -149,8 +168,8 @@ async function drawMap(root, token, homes, history, stock, view) {
       ${fact(T('目的地', 'Destination'), shipment.destination)}${fact(T('路线', 'Route'), T('正在生成导航路线…', 'Finding the driving route…'), ' data-route')}</dl>`;
     card.querySelector('.mp-back').addEventListener('click', () => {
       selected++;
-      showRoute(null);
       listCard(home, card);
+      showRoute(null);
     });
     const from = homeAt.get(home.id);
     const to = target(shipment);
@@ -183,11 +202,10 @@ async function drawMap(root, token, homes, history, stock, view) {
     pin.className = 'map-pin';
     pin.setAttribute('aria-label', `${home.name} · ${home.location}`);
     pin.innerHTML = avatar(home.alias);
-    pin.addEventListener('click', (event) => {
-      event.stopPropagation();
-      if (openHome === home) return closePanel();
+    const focus = (zoom) => {
+      const camera = { center: point, zoom };
+      if (openHome === home) return map.easeTo({ ...camera, pitch: 0, padding: padding() });
       selected++;
-      showRoute(null);
       openPin?.classList.remove('on');
       pin.classList.add('on');
       openHome = home;
@@ -195,17 +213,22 @@ async function drawMap(root, token, homes, history, stock, view) {
       panel.hidden = false;
       panel.scrollTop = 0;
       listCard(home, card);
+      showRoute(null, camera);
       view.onPanel?.(home.id);
+    };
+    pin.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (openHome === home) closePanel();
+      else focus(map.getZoom());
     });
     new mapboxgl.Marker({ element: pin }).setLngLat(point).addTo(map);
-    pins.push({ home, pin, point });
+    pins.push({ home, pin, point, focus });
   });
   // A warehouse card centres the map on its warehouse and opens the same panel as the avatar.
   view.openHome = (id) => {
     const found = pins.find(({ home }) => home.id === id);
     if (!found) return false;
-    if (openHome !== found.home) found.pin.click();
-    map.easeTo({ center: found.point, zoom: Math.max(map.getZoom(), 11), pitch: 0, offset: [panel.hidden ? 0 : (panel.offsetWidth + 12) / 2, 0] });
+    found.focus(Math.max(map.getZoom(), 11));
     return true;
   };
   // Each home warehouse and destination pair of past shipments draws one straight line.
@@ -228,8 +251,8 @@ async function drawMap(root, token, homes, history, stock, view) {
       : T('还没有能在地图上显示的家庭仓。', 'No home warehouse can be shown on the map yet.'));
     if (points.length > 1) {
       const bounds = points.reduce((box, point) => box.extend(point), new mapboxgl.LngLatBounds(points[0], points[0]));
-      map.fitBounds(bounds, { padding: 80, maxZoom: 12, pitch: 0, duration });
-    } else map.easeTo({ center: points[0], zoom: 11, pitch: 0, duration });
+      map.fitBounds(bounds, { padding: padding(), maxZoom: 12, pitch: 0, duration });
+    } else map.easeTo({ center: points[0], zoom: 11, pitch: 0, padding: padding(), duration });
   };
   const draw = () => {
     map.addSource('routes', { type: 'geojson', data: lineData() });
@@ -248,15 +271,20 @@ async function drawMap(root, token, homes, history, stock, view) {
     };
     pins.forEach(({ home, pin }) => { pin.hidden = !shown(home.partnerId); });
     fit(0);
+    map.on('resize', () => {
+      if (activeRoute) fitRoute(activeRoute, 0);
+      else if (openHome) map.setPadding(padding());
+      else fit(0);
+    });
   };
   if (map.isStyleLoaded()) draw();
   else map.once('load', draw);
 }
 
 export async function overview(actor) {
-  const [stock, orders, requests, warehouses, people, map] = await Promise.all([api('/inventory'), api('/records?kind=outboundOrder'), api('/records?kind=request'),
+  const [stock, orders, warehouses, people, map] = await Promise.all([api('/inventory'), api('/records?kind=outboundOrder'),
     api('/warehouses'), admin(actor) ? api('/people') : [], api('/map')]);
-  const open = (rows) => rows.filter((row) => !finalStates.has(row.state) &&
+  const open = (rows) => rows.filter((row) => row.state !== 'completed' &&
     (!row.details?.boxes?.length || row.details.boxes.some(box => box.status !== 'completed')));
   // UI-07: an admin can limit the figures and the map to one partner; the choice is kept for the browser session.
   const partners = people.filter((person) => person.role === 'partner');
@@ -264,21 +292,21 @@ export async function overview(actor) {
   const place = (home) => [home.city, home.region].filter(Boolean).join(', ') || home.name;
   const figures = (home) => {
     const here = (row) => row.warehouseId === home.id;
-    return { ...totals(stock.filter(here)), review: requests.filter((row) => row.state === 'submitted' && here(row)).length, orders: open(orders.filter(here)).length };
+    return { ...totals(stock.filter(here)), orders: open(orders.filter(here)).length };
   };
-  // UI-07: one card per visible home warehouse, in the style of the prototype's partner cards.
+  // UI-07: one floating card per visible home warehouse.
   // Each figure links to its page filtered to the warehouse where that page has the filter; the rest of the card opens the map panel.
   const homeCard = (home) => {
     const all = figures(home);
     const bar = ['pending', 'available', 'boxed'].filter((key) => all[key] > 0)
       .map((key) => `<span class="hc-seg hc-${key}" data-grow="${all[key]}"></span>`).join('');
     const inventory = (status) => '#inventory/' + new URLSearchParams({ warehouse: home.id, ...(status ? { status } : {}) });
-    const stat = (name, value, tone, href) => `<a class="hc-link" href="${esc(href)}">${esc(name)} <b${value ? ` class="${tone}"` : ''}>${value}</b></a>`;
+    const stat = (name, value, href) => `<a class="hc-link" href="${esc(href)}">${esc(name)} <b>${value}</b></a>`;
     return `<div class="hcard" role="button" tabindex="0" data-home="${esc(home.id)}"><span class="hc-head">${avatar(home.alias)}<span class="grow">
       <b class="ell">${esc(home.alias)}</b><span class="hc-sub ell">${esc(place(home))}</span></span></span>
       <span class="hc-main"><a class="hc-link" href="${esc(inventory(''))}"><b>${all.onHand}</b></a><span class="hc-sub">${T('件在库', 'on hand')} · ${T('可用', 'avail.')} ${all.available}</span></span>
       <span class="hc-bar">${bar}</span>
-      <span class="hc-stats">${stat(T('待处理', 'Pending'), all.pending, 'hc-t-pending', inventory('pending'))}${stat(T('已装箱', 'Boxed'), all.boxed, 'hc-t-boxed', inventory('boxed'))}${stat(T('待审核', 'To review'), all.review, 'hc-t-hold', '#requests')}</span>
+      <span class="hc-stats">${stat(T('待处理', 'Pending'), all.pending, inventory('pending'))}${stat(T('已装箱', 'Boxed'), all.boxed, inventory('boxed'))}</span>
       <a class="hc-foot hc-link" href="${esc('#orders/' + new URLSearchParams({ warehouse: home.id }))}"><span>${T('未完工单', 'Open orders')}</span><b>${all.orders}</b></a></div>`;
   };
   const cards = () => {
@@ -352,8 +380,8 @@ export async function overview(actor) {
         entry.setAttribute('aria-checked', String(entry === item));
       });
       box.querySelector('[data-ov-user-now]').innerHTML = choice();
-      view.apply?.();
       drawCards(root);
+      view.apply?.();
       show(false);
     });
     const outside = (event) => {

@@ -13,6 +13,8 @@
     "dev": "node --env-file-if-exists=.env --watch online/be/src/index.ts",
     "dev:fe": "npm run dev -w @home-erp/online-fe -- --port ${VITE_PORT:-5174} --strictPort",
     "start": "node --env-file-if-exists=.env online/be/src/index.ts",
+    "start:preview": "cd .date-test && DATA_DIR=. HOST=127.0.0.1 PORT=3100 VITE_PORT=5175 SMTP_HOST= SMTP_USER= SMTP_PASS= MAIL_LOG=0 node ../online/be/src/index.ts",
+    "dev:fe:preview": "VITE_PORT=5175 VITE_API_TARGET=http://127.0.0.1:3100 npm run dev:fe",
     "owner": "node --env-file-if-exists=.env online/be/src/owner.ts",
     "backup": "node --env-file-if-exists=.env online/be/src/backup.ts",
     "db:generate": "drizzle-kit generate --config online/be/drizzle.config.ts",

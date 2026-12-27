@@ -52,7 +52,10 @@ export function inlineActions(ctx) {
     } catch (error) {
       if (signedOut(error)) return;
       restore();
-      ctx.flash = { text: error.message, error: true };
+      const message = error.status === 403 && select.name === 'backupCapMb'
+        ? T('降低上限会立即删除备份，请由超级管理员操作。', 'Only the super admin can lower the cap when it would delete backups.')
+        : error.message;
+      ctx.flash = { text: message, error: true };
     }
     await render();
   }

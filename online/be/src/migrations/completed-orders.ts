@@ -16,8 +16,8 @@ const legacyOrder = z.looseObject({
   batches: z.never().optional(),
 });
 
-// The old import titles explicitly say "YYYY/MM/DD 送仓". Creation time
-// and delivery deadlines are independent of the actual shipment date.
+// The old import titles explicitly say "YYYY/MM/DD 送仓". Preserve the
+// existing stock line dates separately when allocating the historical boxes.
 function shipDate(title: string) {
   const match = title.match(/(\d{4})[./-](\d{1,2})[./-](\d{1,2})\s*送仓/u);
   return match && z.iso.date().safeParse([match[1], match[2].padStart(2, '0'), match[3].padStart(2, '0')].join('-')).data || undefined;
@@ -62,7 +62,6 @@ export async function migrateCompletedOrders(db: LibSQLDatabase<typeof schema>) 
   const legacy = and(eq(records.kind, 'outboundOrder'), eq(records.state, 'completed'));
   if (!await db.select({ id: records.id }).from(records).where(legacy).get()) return;
   await db.transaction(async tx => {
-    const fragments = new Map<string, string[]>();
     for (const row of await tx.select().from(records).where(legacy)) {
       const input = legacyOrder.parse(row.details);
       const lines = await tx.select().from(stockLines).where(eq(stockLines.recordId, row.id))
@@ -75,7 +74,6 @@ export async function migrateCompletedOrders(db: LibSQLDatabase<typeof schema>) 
         if (parts.length === 1) continue;
         await tx.update(stockLines).set({ quantity: parts[0].quantity }).where(eq(stockLines.id, id));
         await tx.insert(stockLines).values(parts.slice(1));
-        fragments.set(id, parts.map(part => part.id));
       }
       const { inboundNumber, ...plan } = input;
       const batch: ShipmentBatch = {
@@ -88,18 +86,6 @@ export async function migrateCompletedOrders(db: LibSQLDatabase<typeof schema>) 
         id: randomUUID(), channel: 'system', entity: row.kind, recordId: row.id, action: 'migrateShipment', time: Date.now(),
         payload: { changes: { state: { from: row.state, to: 'planned' } }, batchId: batch.id,
           boxes: boxes.map(({ id, stockLineIds }) => ({ id, stockLineIds })) },
-      });
-    }
-    // Task settlement must still cover every unit of a formerly whole line.
-    if (!fragments.size) return;
-    for (const task of await tx.select().from(records).where(eq(records.kind, 'task'))) {
-      const details = task.details;
-      if (!('stockLineIds' in details) || !details.stockLineIds?.some(id => fragments.has(id))) continue;
-      const stockLineIds = details.stockLineIds.flatMap(id => fragments.get(id) ?? [id]);
-      await tx.update(records).set({ details: { ...details, stockLineIds } }).where(eq(records.id, task.id));
-      await tx.insert(audit).values({
-        id: randomUUID(), channel: 'system', entity: task.kind, recordId: task.id, action: 'migrateShipment', time: Date.now(),
-        payload: { changes: { stockLineIds: { from: details.stockLineIds, to: stockLineIds } } },
       });
     }
   });

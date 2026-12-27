@@ -2,7 +2,7 @@ import type { Actor, UserRole } from './database.ts';
 import { fail } from './errors.ts';
 
 const grants = {
-  superAdmin: ['accounts.admins', 'accounts.edit', 'warehouses.edit', 'actAs', 'records.import', 'database.read', 'audit.read'],
+  superAdmin: ['accounts.admins', 'accounts.edit', 'warehouses.edit', 'actAs', 'records.import', 'database.read', 'audit.read', 'audit.manage', 'backups.manage'],
   admin: ['accounts.edit', 'actAs'],
   partner: [],
 } as const satisfies Record<UserRole, readonly string[]>;

@@ -104,7 +104,6 @@ export const processing = sqliteTable('stock_processing', {
 
 export type OrderLine = { productId: string; quantity: number };
 export type Box = { items: OrderLine[]; sizeCm: string; weightKg?: number; label?: string };
-export type RecordKind = 'outboundOrder' | 'task' | 'request';
 export type PackedBox = Box & { id: string; stockLineIds: string[] };
 export type ShipmentBatch = {
   id: string; date?: string; createdAt?: number; inboundNumber?: string;
@@ -113,21 +112,16 @@ export type ShipmentBatch = {
 export type ShippingPlan = {
   destination: string; items: OrderLine[]; boxes: PackedBox[]; batches: ShipmentBatch[];
 };
-export type RecordDetails =
-  | ShippingPlan
-  | { due?: string; referenceUrl?: string; result?: string; rewardCents: number; currency: string; stockLineIds?: string[] }
-  | { category: 'reimbursement' | 'workClaim'; requestedCents: number; currency: string; date: string; approvedCents?: number };
-
 export const records = sqliteTable('records', {
   id: text().primaryKey(),
-  kind: text({ enum: ['outboundOrder', 'task', 'request'] }).notNull(),
+  kind: text({ enum: ['outboundOrder'] }).notNull(),
   warehouseId: text('warehouse_id').notNull().references(() => warehouses.id),
   ownerId: text('owner_id').notNull().references(() => users.id),
   title: text().notNull(),
   notes: text().notNull(),
   state: text().notNull(),
   reason: text(),
-  details: text({ mode: 'json' }).$type<RecordDetails>().notNull(),
+  details: text({ mode: 'json' }).$type<ShippingPlan>().notNull(),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
   imported: integer({ mode: 'boolean' }).notNull().default(false),
@@ -145,12 +139,141 @@ export const stockLines = sqliteTable('stock_lines', {
   settled: integer({ mode: 'boolean' }).notNull().default(false),
   notes: text().notNull().default(''),
   createdAt: integer('created_at').notNull(),
-  dueDate: integer('due_date'),
+  shipDate: integer('ship_date'),
+  settlementSheetId: text('settlement_sheet_id').references(() => settlementSheets.id),
+  supplementId: text('supplement_id').references(() => settlementSupplements.id),
 }, (table) => [
   index('stock_lines_warehouse_product').on(table.warehouseId, table.productId, table.status),
   index('stock_lines_record').on(table.recordId),
   check('stock_line_quantity', sql`${table.quantity} > 0`),
 ]);
+
+// INV-11: read-only copies maintained by the stock_lines triggers in 0025.
+const offStockColumns = () => ({
+  stockLineId: text('stock_line_id').primaryKey().references(() => stockLines.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+  warehouseId: text('warehouse_id').notNull(),
+  productId: text('product_id').notNull(),
+  quantity: integer().notNull(),
+  receiptId: text('receipt_id'),
+  recordId: text('record_id'),
+  settled: integer({ mode: 'boolean' }).notNull(),
+  notes: text().notNull(),
+  createdAt: integer('created_at').notNull(),
+  shipDate: integer('ship_date'),
+});
+export const stockDisposed = sqliteTable('stock_disposed', offStockColumns());
+export const stockShipped = sqliteTable('stock_shipped', offStockColumns());
+
+// FIN-03: draft quantities become stock marks only on completion.
+export const settlementSheets = sqliteTable('settlement_sheets', {
+  id: text().primaryKey(),
+  warehouseId: text('warehouse_id').notNull().references(() => warehouses.id),
+  notes: text().notNull().default(''),
+  createdBy: text('created_by').notNull().references(() => users.id),
+  createdAt: integer('created_at').notNull(),
+  revision: integer().notNull().default(1),
+  pricingMode: text('pricing_mode', { enum: ['historical', 'unit', 'total'] }).notNull().default('historical'),
+  amountCents: integer('amount_cents'),
+  completedBy: text('completed_by').references(() => users.id),
+  completedAt: integer('completed_at'),
+  editRequestedBy: text('edit_requested_by').references(() => users.id),
+  editRequestedAt: integer('edit_requested_at'),
+  reversedBy: text('reversed_by').references(() => users.id),
+  reversedAt: integer('reversed_at'),
+}, table => [index('settlement_sheets_warehouse').on(table.warehouseId, table.createdAt)]);
+
+export const settlementItems = sqliteTable('settlement_items', {
+  sheetId: text('sheet_id').notNull().references(() => settlementSheets.id),
+  unitCents: integer('unit_cents'),
+  // Both null for sheets that recorded only a product total.
+  availableQuantity: integer('available_quantity'),
+  shippedQuantity: integer('shipped_quantity'),
+  productId: text('product_id').notNull().references(() => products.id),
+  quantity: integer().notNull(),
+}, table => [
+  primaryKey({ columns: [table.sheetId, table.productId] }),
+  check('settlement_quantity', sql`${table.quantity} > 0`),
+]);
+
+// Links point from stock to the sheet that owns the current mark or the
+// supplement that accounts for a disposed fragment. Source IDs are historical.
+export const settlementSupplements = sqliteTable('settlement_supplements', {
+  id: text().primaryKey(),
+  warehouseId: text('warehouse_id').notNull().references(() => warehouses.id),
+  productId: text('product_id').notNull().references(() => products.id),
+  sheetId: text('sheet_id').references(() => settlementSheets.id),
+  sourceLineId: text('source_line_id').notNull(),
+  quantity: integer().notNull(),
+  remaining: integer().notNull(),
+  notes: text().notNull(),
+  createdBy: text('created_by').notNull().references(() => users.id),
+  createdAt: integer('created_at').notNull(),
+}, table => [
+  index('supplement_scope').on(table.warehouseId, table.productId, table.createdAt),
+  check('supplement_quantity', sql`${table.quantity} > 0 AND ${table.remaining} BETWEEN 0 AND ${table.quantity}`),
+]);
+
+export const supplementMovements = sqliteTable('supplement_movements', {
+  id: text().primaryKey(),
+  supplementId: text('supplement_id').notNull().references(() => settlementSupplements.id),
+  stockLineId: text('stock_line_id'),
+  kind: text({ enum: ['offset', 'restoreSettled', 'restoreUnsettled', 'cancel'] }).notNull(),
+  quantity: integer().notNull(),
+  createdAt: integer('created_at').notNull(),
+  createdBy: text('created_by').notNull().references(() => users.id),
+}, table => [
+  index('movement_supplement').on(table.supplementId),
+  check('movement_quantity', sql`${table.quantity} > 0`),
+]);
+
+export const partnerAccounts = sqliteTable('partner_accounts', {
+  partnerId: text('partner_id').primaryKey().references(() => users.id),
+  currency: text({ enum: ['CAD', 'USD', 'CNY'] }).notNull(),
+  createdAt: integer('created_at').notNull(),
+  createdBy: text('created_by').notNull().references(() => users.id),
+});
+
+export const payments = sqliteTable('payments', {
+  id: text().primaryKey(),
+  partnerId: text('partner_id').notNull().references(() => partnerAccounts.partnerId),
+  amountCents: integer('amount_cents').notNull(),
+  paymentDate: text('payment_date').notNull(),
+  notes: text().notNull(),
+  createdAt: integer('created_at').notNull(),
+  createdBy: text('created_by').notNull().references(() => users.id),
+  companyBy: text('company_by').references(() => users.id),
+  companyAt: integer('company_at'),
+  partnerAt: integer('partner_at'),
+  storageKey: text('storage_key'),
+  proofName: text('proof_name'),
+  contentType: text('content_type'),
+  proofSize: integer('proof_size'),
+}, table => [
+  index('payment_partner').on(table.partnerId, table.createdAt),
+  check('payment_positive', sql`${table.amountCents} > 0`),
+]);
+
+export type CashDetails = {
+  notes: string;
+  openingCents?: number;
+  priorSettledCents?: number;
+  linkedProducts?: { id: string; code: string; category: string; categoryZh: string }[];
+  warehouse?: string;
+  items?: { code: string; quantity: number; unitCents: number | null;
+    availableQuantity?: number | null; shippedQuantity?: number | null }[];
+};
+export const cashEntries = sqliteTable('cash_entries', {
+  sequence: integer().primaryKey({ autoIncrement: true }),
+  source: text().notNull().unique(),
+  partnerId: text('partner_id').notNull().references(() => partnerAccounts.partnerId),
+  paymentId: text('payment_id').unique().references(() => payments.id),
+  sheetId: text('sheet_id').references(() => settlementSheets.id),
+  kind: text({ enum: ['opening', 'payment', 'settlement', 'reversal'] }).notNull(),
+  deltaCents: integer('delta_cents').notNull(),
+  details: text({ mode: 'json' }).$type<CashDetails>().notNull(),
+  createdAt: integer('created_at').notNull(),
+  createdBy: text('created_by').notNull().references(() => users.id),
+}, table => [index('cash_partner').on(table.partnerId, table.sequence)]);
 
 export const orderFields = sqliteTable('order_fields', {
   id: text().primaryKey(),
@@ -173,9 +296,9 @@ export const orderFieldValues = sqliteTable('order_field_values', {
 
 export const files = sqliteTable('files', {
   id: text().primaryKey(),
-  entity: text({ enum: ['outboundOrder', 'task', 'request'] }).notNull(),
+  entity: text({ enum: ['outboundOrder'] }).notNull(),
   rec: text().notNull().references(() => records.id),
-  category: text({ enum: ['label', 'evidence'] }).notNull(),
+  category: text({ enum: ['label'] }).notNull(),
   name: text().notNull(),
   contentType: text('content_type').notNull(),
   size: integer().notNull(),

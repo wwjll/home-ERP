@@ -64,12 +64,12 @@ Moved verbatim on 2026-12-21 from the resolved list of
 | R48 | Backup | Local SQLite snapshots in `.file/db_cp/` (updated 2026-12-17: D1 Time Travel dropped with self-hosting, ADR-0001). Restore tooling, a restore drill and off-site copies are deferred. |
 | R49 | Prototype navigation | Device (desktop / mobile) is the first level and role (admin / partner) the second. No side-by-side view. The System Flow Overview entry was withdrawn 2026-12-21 (UI-08). |
 
-**Now:** partly superseded. Rows that say so (R19, R22, R30, R32, R35) are
-replaced as stated. R33 (processed items linked to tasks), R34 (an admin
-confirms outbound completion), R43 (email binding later) and R47 (cleanup
-after 90, 180 or 360 days) are outdated: see TSK-07, OUT-07, AUTH-11 and
-FILE-02. Since 2026-12-22 an outbound order is not generated from a task (R28,
-OUT-02) and a receipt has no return channel field (R10, RCV-02).
+**Now:** R19, R22, R30, R32 and R35 were replaced as stated. Warehouse
+permissions, email and retention now follow OUT-07, AUTH-11 and FILE-02
+(R34, R43, R47). Receipts have no return channel field (R10, RCV-02).
+Generating orders from tasks was withdrawn on 2026-12-22 (OUT-02).
+The owner retired tasks, requests and their attachments on 2026-12-23
+(R8, R9, R27, R28, R33 and R46). Finance manages the Settled flag (INV-04).
 
 ## 2026-12-10 · Outbound order and reimbursement images
 
@@ -85,8 +85,7 @@ Pending check: upload an image as a partner. Verify that admins and the super
 admin can view the thumbnail and the full image, and that a partner without
 access to the record cannot retrieve it.
 
-**Now:** holds, except storage: files use local disk only, also on the
-deployed server (ADR-0005, ADR-0001, R45); R2 is not used.
+**Now:** Reimbursements were retired on 2026-12-23. Box labels and payment proofs use private local disk storage on both development and deployed servers (ADR-0005, ADR-0001, FILE-10).
 
 ## 2026-12-10 · Outbound flow additions
 
@@ -306,7 +305,7 @@ development):
 - Stock lines can be queried by warehouse. A reimbursement allows only one
   active evidence image.
 
-**Now:** completed orders now migrate to shipment batches (2026-12-23). Batch box
+**Now:** Reimbursements were retired on 2026-12-23. Completed orders now migrate to shipment batches (2026-12-23). Batch box
 actions moved to `POST /api/shipping-plans/:id/batches/:batchId/actions` with
 box selections (OUT-08); the per-box route is unused and due for removal
 (`../TODO.md`).
@@ -369,7 +368,7 @@ the PRD was corrected to match the code.
 | The warehouse partner edits completed outbound orders under History; admins only while acting. Older submitted orders are still reviewed by admins in their own name (complete, recall, cancel). | Admins edited completed orders directly | LCK-03, OUT-07 | `PATCH /api/records/:id` (`requirePartner`), `recordActions` in `records.ts` |
 | The tracking number is the inbound number of each shipment batch; forms show no separate tracking field. | A tracking number on the plan | OUT-04, CF-10 | The forms in `views/records.js`; the API still accepts and stores a plan's `tracking` value for existing data |
 
-**Now:** standalone order editing ended with the move to batches on 2026-12-23. The debug control was retired on 2026-12-23 (ADR-0014). Older draft, submitted and cancelled orders are
+**Now:** Task approval ended on 2026-12-23. Finance replaced partner-set stock marks on 2026-12-25 (FIN-03). Standalone order editing ended with the move to batches on 2026-12-23. The debug control was retired on 2026-12-23 (ADR-0014). Older draft, submitted and cancelled orders are
 gone since 2026-12-22, see
 [Earlier outbound flow removed](#2026-12-22--earlier-outbound-flow-removed).
 The plan's `tracking` value is gone too, see
@@ -395,7 +394,7 @@ Changes: `PUT /api/records/:id/inbound-number` requires a partner
 inbound number read only to admins not acting (CF-10). The database grid has
 no editors (`apps/web/public/views/database.js`), and SUP-08 is withdrawn.
 
-**Now:** the review of older submitted orders ended on 2026-12-22. Completed shipments use the same batch permissions since 2026-12-23.
+**Now:** Task and request permissions were withdrawn on 2026-12-23. The review of older submitted orders ended on 2026-12-22. Completed shipments use the same batch permissions since 2026-12-23.
 
 ## 2026-12-21 · Default warehouse removed
 
@@ -450,7 +449,7 @@ marker (INV-04) stays. `prototypes/ui-v01/tools/gen-interaction-map.js` and
 `docs/02-design/interaction-map.md` are deleted, and with them the whole
 `prototypes/ui-v01` (it stays in git history). `prototypes/ui-v02` stays.
 
-**Now:** holds.
+**Now:** Tasks and requests were withdrawn on 2026-12-23. Finance now manages stock marks (FIN-03).
 
 ## 2026-12-21 · Migration proposal withdrawn
 
@@ -477,7 +476,7 @@ routes from the proposal moved to `../TODO.md`.
 Changes: TSK-02, TSK-03 and TSK-05 are marked `Partial`, and `../TODO.md`
 lists what is missing. No code changed; a task keeps one fixed reward.
 
-**Now:** holds.
+**Now:** superseded on 2026-12-23. All task requirements were withdrawn.
 
 ## 2026-12-22 · Outbound orders take only box labels
 
@@ -590,7 +589,7 @@ plan, Shipment batch, Inbound number, Import entry and Storage cap. Task
 reward names only the fixed amount in use; the per-piece reward stays in
 TSK-03 and the TODO.
 
-**Now:** holds.
+**Now:** Task rewards were withdrawn on 2026-12-23.
 
 ## 2026-12-22 · Requirements aligned with the code
 
@@ -632,7 +631,7 @@ can be restored there (INV-10, `apps/web/public/app.js`).
 Two questions stay open: Q2 and Q3 in
 [`../business/open-questions.md`](../business/open-questions.md).
 
-**Now:** holds. Q2 and Q3 were answered the same day, see
+**Now:** Tasks, requests and their reference links were withdrawn on 2026-12-23. Q2 and Q3 were answered the same day, see
 [Partner backups without the audit log, badge dropped](#2026-12-22--partner-backups-without-the-audit-log-badge-dropped).
 
 ### Dates and former rules moved from the requirement files
@@ -676,7 +675,7 @@ Changes: the partner's JSON file has no `audit` table any more
 is built at download time. BKP-05 and AUD-03 say so. The badge needed no code
 change: menus only the super admin can use show for the super admin only.
 
-**Now:** holds.
+**Now:** The badge remains dropped. Snapshot downloads are now restricted to the super admin (BKP-05).
 
 ## 2026-12-22 · Receipt products in partner backups
 
@@ -689,7 +688,7 @@ their own receipts (BKP-05, `apps/api/src/backups.ts`). Receipts recorded
 before migration `0017` have no rows there; they held one product each, so the
 receipt row is complete.
 
-**Now:** holds.
+**Now:** Partner downloads were retired (BKP-05).
 
 
 ## 2026-12-22 · New frontend workspace restarted
@@ -746,8 +745,7 @@ The import date in SUP-06 does not supply a missing delivery due date.
 Migration `0022` keeps the existing values, including nulls. Dates from
 historical notes alone do not establish an agreed delivery deadline.
 
-**Now:** holds. The first upgrade of the working database leaves unknown
-deadlines null and preserves the original notes (INV-01).
+**Now:** superseded by the single ship date decision below (INV-01, OUT-10).
 
 ## 2026-12-23 · One working database
 
@@ -758,7 +756,7 @@ deadlines null and preserves the original notes (INV-01).
 DEV-01 through DEV-03 are withdrawn. ADR-0014 keeps SQLite authoritative and
 preserves attachment storage, database backups and partner downloads.
 
-**Now:** holds.
+**Now:** `.data/` remains the only working database. An isolated manual preview can reuse `.date-test/` (ADR-0014). Only the super admin may download snapshots (BKP-05).
 
 ## 2026-12-23 · Delivery due dates on existing stock
 
@@ -769,7 +767,7 @@ preserves attachment storage, database backups and partner downloads.
 INV-01 leaves the deadline unknown until a delivery date is supplied. The
 pending migration adds the column without parsing the historical notes.
 
-**Now:** holds.
+**Now:** keep all existing values and nulls when renaming the column to `ship_date`.
 
 ## 2026-12-23 · Shipment batches share the shipping plan title
 
@@ -798,7 +796,7 @@ each former standalone order. Existing shipped quantities are apportioned
 by box. The normal return and restore rules apply, including confirmation
 that completed goods are physically in the warehouse (OUT-08).
 
-**Now:** holds.
+**Now:** the lifecycle holds. Ship date replaces Due date in all three sections (OUT-10).
 
 ## 2026-12-23 · Restore the reference interface in the online client
 
@@ -810,4 +808,250 @@ Preserve the outbound order and batch changes (OUT-08, OUT-10, CF-10).
 The React client uses the reference shell, controls, box cards, list
 views, selections and confirmations. The database remains unchanged.
 
+**Now:** Finance includes settlement reconciliation and Transactions (FIN-01 to FIN-11). Tasks and requests remain retired.
+
+## 2026-12-23 · Single ship date and History editing
+
+| Question | Owner's answer |
+| --- | --- |
+| Are Due date and Ship date separate business dates? | Use one Ship date. Rename `stock_lines.due_date` to `ship_date` and keep nulls null. |
+| What else should the History edit form include? | Add Title and Notes. |
+
+INV-01 and OUT-10 preserve the original stock values. Unassigned boxes
+use stock line dates and each batch uses its own date. History edits the
+plan's shared title and notes in the same save as the batch fields
+(OUT-08, CF-10, LCK-03).
+
 **Now:** holds.
+
+## 2026-12-23 · Outbound list visibility and layout
+
+| Question | Owner's answer |
+| --- | --- |
+| When should a plan appear under Plan? | Show it only while at least one box awaits assignment. Keep processing and completed batches in their own sections. |
+| How should the sections line up? | Align the tables and reduce the space taken by empty sections. |
+
+OUT-10 counts plan rows and batch rows independently. A partially shipped
+plan can appear in both Plan and History. Returning a box to an otherwise
+fully assigned plan brings that plan back into the list.
+
+**Now:** holds. History displays ship dates in collapsible group headings (OUT-10).
+
+## 2026-12-23 · History grouped by ship date
+
+The owner approved grouping History by ship date. A day can be collapsed
+or expanded and shows the number of shipments and completed boxes in the
+filtered results. Each batch retains its own row, inbound number and link.
+Plan and Process keep their existing tables.
+
+**Now:** holds (OUT-10).
+
+## 2026-12-23 · Disposed and shipped stock tables
+
+The owner requested separate tables for disposed and shipped items.
+The Database page lists both groups by stock line. The same stock
+continues to count only once. Inventory, task links, shipment boxes and
+audit records keep their original stock line IDs.
+
+**Now:** Task links were retired later that day. The stock tables remain in use (INV-11, SUP-07).
+
+## 2026-12-23 · Finance heading and manual stock settlement
+
+The owner removed Tasks and Requests, including reimbursements and work
+claims. The navigation retains **Finance** (财务) as a heading without
+child pages. Remove the review count from Overview, the approval workflows,
+linked stock, evidence uploads and the corresponding permissions. Retire
+TSK-01 through TSK-05, TSK-07 and REQ-01 through REQ-03. Preserve existing
+records, audit entries, attachments and full backups.
+
+Settled remains a manual yes/no stock flag, independent of physical status.
+Partners can set or clear it on a line or on eligible individual units.
+Settlement and disposal in the editor require separate confirmations and
+notes. The whole-line shortcut remains available. No payment workflow,
+additional status or inventory filter is introduced.
+
+**Now:** Finance controls settlement. Disposing of settled units creates a supplement (FIN-06). The task and request workflows remain retired.
+
+## 2026-12-23 · Delete a database backup
+
+The owner requested a delete action alongside the download for each
+database backup. The existing backup management permissions apply.
+Automatic cleanup still preserves the newest snapshot.
+
+**Now:** Only the super admin may download or delete backups (BKP-05). The selection pencil replaces the row delete button. Automatic cleanup still follows BKP-02.
+
+## 2026-12-23 · Super admin control of backups and logs
+
+The owner restricted backup and audit downloads and deletion to the super
+admin. In the log, the pencil enables selection. Download the selection as
+one file or delete it after confirmation. Keep the other roles' existing
+permissions for creating backups and reading backup times.
+
+**Now:** holds (AUD-02, AUD-03, AUD-05, BKP-05).
+
+## 2026-12-25 · Backup selection
+
+The owner requested the same pencil and checkboxes as on Log, with
+select-all and deletion of the selected backups. Downloads remain
+individual SQLite files. The super admin restriction still applies.
+
+**Now:** holds (BKP-05).
+
+## 2026-12-25 · Document selection
+
+The owner requested the same pencil and selection controls on Documents
+as on Backup. Admins can select all deletable documents in the filtered
+list and confirm deletion once. Downloads stay individual.
+
+**Now:** holds (FILE-08).
+
+## 2026-12-25 · Settlement reconciliation
+
+The owner chose a product comparison under Finance. Compare quantities
+recorded together by model, including historical settlements, with available
+and shipped units. Keep the compact paired bars and per-product trial
+inputs. Exclude disposed stock and prevent settling disposed units or
+disposing of settled units. The manual flag and finance sheets have separate
+purposes. Clear the stock flag before disposing of a marked unit. Both
+roles may record a sheet. Admin completion locks it for partners, who can
+request another edit. Show excess quantities in red and never save them.
+Task rewards and reimbursements stay withdrawn.
+
+**Now:** The comparison and access rules remain. Stock marks and supplements supersede independent totals and the disposal block (FIN-03 to FIN-07).
+
+## 2026-12-25 · Settlement marks and replacement balances
+
+The owner chose stock marks as the source of truth. Only administrator
+completion applies the settlement (3B). Inventory can no longer toggle
+marks. Disposing of settled units creates a supplementary sheet that
+uses existing available units immediately (2A), then newly processed
+available stock (1A). Match warehouse and product. Show opposite balance
+signs for partners and admins. Restoration cancels outstanding units first.
+Previously replaced units return unsettled. Preserve physical flows.
+
+**Now:** holds (INV-04, INV-08, INV-10, PRC-05, OUT-04, FIN-01 to FIN-07).
+
+## 2026-12-25 · Settlement product selection
+
+The owner requested the same pencil interaction as on Documents. Open
+the comparison with selection closed. The pencil enables multiple product
+selection and trial entry.
+
+**Now:** Selection and trial entry stay in Settlement reconciliation.
+The read-only comparison moved to Statistics (FIN-01, FIN-02).
+
+## 2026-12-25 · Shared partner balances and payment confirmation
+
+The owner selected two pricing methods, one account per partner across
+warehouses, one company side across admins, and one currency per partner.
+Use the agreed opening balance for earlier money and record earlier stock
+quantities separately. Put payments and optional proof in Transactions.
+Require an explicit confirmation from each side. Both Finance pages
+show the same account summary.
+
+**Now:** holds (FIN-08 to FIN-11, FILE-10).
+
+## 2026-12-26 · Local preview data
+
+The owner chose `.date-test/` at the repository root for temporary
+manual preview data. Keep its SQLite database, uploaded files and
+backups together across restarts. Keep the working service on `.data/`.
+
+**Now:** holds (ADR-0014).
+
+## 2026-12-26 · Overview map overlays
+
+The owner requested that the user filter and warehouse cards float over
+the right side of the full-width map. Keep map controls accessible and use
+the muted visual style of Settlement reconciliation for the cards.
+
+**Now:** holds (UI-07).
+
+## 2026-12-26 · Finance sidebar actions
+
+The owner requested section links under Settlement reconciliation and
+a creation action under each Finance page. New settlement starts product
+selection. New transaction opens payment registration. Posting and approval
+rules stay unchanged.
+
+**Now:** New settlement still applies. The Finance records decision below
+moves payment registration into Records (UI-01, FIN-02, FIN-08 to FIN-11).
+
+## 2026-12-26 · Finance submenu presentation
+
+The owner requested equal weight for all child items, a plain New
+settlement label, an arrow pointing to the selected content and a
+second click to collapse an expanded menu.
+
+**Now:** The owner replaced the arrow with a gentle change in heading
+color. Equal weight and click-to-collapse still apply (UI-01).
+
+## 2026-12-26 · Finance records
+
+The owner moved the Transactions module to **Records** under Settlement
+reconciliation, replacing Settlement history. Records has no submenu.
+Keep the warehouse's settlement sheets and the partner's account activity
+in this section. Register payments in the page and keep both approvals.
+
+**Now:** holds (UI-01, FIN-04, FIN-08 to FIN-11, PTN-03).
+
+## 2026-12-26 · Read-only product statistics
+
+The owner moved the product comparison to Finance → Statistics → By
+product. Keep this chart read-only. Settlement reconciliation retains
+New settlement, draft editing, supplementary sheets and Records.
+
+**Now:** holds (UI-01, FIN-01, FIN-02, PTN-03).
+
+## 2026-12-26 · Default Finance scope
+
+The owner wants admins to start with All partners and choose a partner
+explicitly. The overview keeps balances separate by account. A settlement
+still belongs to one warehouse. Partner and acting sessions stay restricted
+to the partner's own data.
+
+**Now:** holds (UI-01, FIN-01, FIN-02, FIN-11, PTN-03).
+
+## 2026-12-26 · Shorter settlement labels
+
+The owner shortened the Finance page name to **Settlements** and the
+creation action to **New**. The existing routes and settlement rules
+remain in effect while the product selection workflow is under review.
+
+**Now:** holds (UI-01, FIN-02).
+
+## 2026-12-26 · Select products and specify settlement quantities by status
+
+The owner chose the step-by-step workflow with a selected list across
+product categories. Generate a local sheet first, then enter separate
+available and shipped quantities. Completion must respect each amount.
+This replaces automatic shipped-first allocation for new split sheets.
+Existing totals keep their previous meaning.
+
+**Now:** holds (UI-01, FIN-02, FIN-03, FIN-05, FIN-10).
+
+## 2026-12-26 · Partner opening balances
+
+The owner moved Set opening balance into its own destination under
+Settlements. Select one partner across all their warehouses. Start at
+zero with no linked products. Allow filtering by product category and
+checking multiple models. Records retains the posted opening details.
+
+**Now:** The owner shortened the page label to Opening balance (期初).
+The account rules and the existing link still apply (UI-01, FIN-08, FIN-11).
+
+## 2026-12-26 · Separate settlement pages
+
+The owner separated New and Records under Settlements. Each has its
+own address and content. Preserve the current scope between them.
+The former section links now open these pages directly.
+
+**Now:** holds (UI-01, FIN-02, FIN-11).
+
+## 2026-12-26 · Amount already settled at opening
+
+The owner requested a separate amount already settled below the opening
+amount. Subtract it once to determine the partner's actual opening
+balance. Retain both inputs and keep older opening entries unchanged.
+
+**Now:** holds (FIN-08, FIN-11).

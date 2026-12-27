@@ -2,28 +2,30 @@ import { ic } from './icons.js';
 import { T, locale } from '../i18n/preferences';
 
 export { pages, sections, admin, can, manageColumns, fieldName, visiblePage, allowed, actingPage, actablePartners, pageName } from '../app/navigation';
-export const kinds = { orders: 'outboundOrder', tasks: 'task', requests: 'request' };
-export const kindIcons = { outboundOrder: 'truck', task: 'tasks', request: 'receipt' };
-export const finalStates = new Set(['completed', 'approved', 'rejected', 'cancelled', 'withdrawn']);
-
 /** @type {Record<string, [string, string]>} */
 const labels = {
-  planned: ['计划中', 'Planned'], submitted: ['已提交', 'Submitted'], completed: ['已完成', 'Completed'], cancelled: ['已取消', 'Cancelled'],
-  assigned: ['已指派', 'Assigned'], inProgress: ['进行中', 'In progress'], approved: ['已通过', 'Approved'], rejected: ['已驳回', 'Rejected'],
-  withdrawn: ['已撤回', 'Withdrawn'], stored: ['已上传', 'Stored'], cleared: ['已清理', 'Cleared'], deleted: ['已删除', 'Deleted'],
+  planned: ['计划中', 'Planned'], completed: ['已完成', 'Completed'],
+  stored: ['已上传', 'Stored'], cleared: ['已清理', 'Cleared'], deleted: ['已删除', 'Deleted'],
   return: ['退货', 'Return'], transfer: ['转运', 'Transfer'], purchase: ['采购', 'Purchase'], other: ['其他', 'Other'],
-  outboundOrder: ['工单', 'Outbound order'], task: ['任务', 'Task'], request: ['核销', 'Request'],
-  reimbursement: ['报销', 'Reimbursement'], workClaim: ['核销', 'Work claim'],
+  outboundOrder: ['工单', 'Outbound order'],
   superAdmin: ['超级管理员', 'Super admin'], admin: ['管理员', 'Admin'], partner: ['合作伙伴', 'Partner'],
-  label: ['面单', 'Label'], evidence: ['凭证', 'Evidence'], web: ['网页', 'Web'], system: ['系统', 'System'],
-  create: ['创建', 'Create'], edit: ['编辑', 'Edit'], submit: ['提交', 'Submit'],
+  label: ['面单', 'Label'], web: ['网页', 'Web'], system: ['系统', 'System'],
+  create: ['创建', 'Create'], edit: ['编辑', 'Edit'],
   actAs: ['开始代操作', 'Start acting as'], stopActing: ['结束代操作', 'Stop acting as'],
-  complete: ['完成', 'Complete'], cancel: ['取消', 'Cancel'], start: ['开始', 'Start'], approve: ['通过', 'Approve'],
-  reject: ['驳回', 'Reject'], withdraw: ['撤回', 'Withdraw'], receive: ['收货', 'Receive'], process: ['处理', 'Process'],
+  complete: ['完成', 'Complete'],
+  receive: ['收货', 'Receive'], process: ['处理', 'Process'],
   setCustomField: ['修改自定义列', 'Set custom field'], setInboundNumber: ['修改入库单号', 'Set inbound number'], setPreferences: ['修改偏好', 'Set preferences'], delete: ['删除', 'Delete'],
   changePassword: ['修改密码', 'Change password'], resetPassword: ['重置密码', 'Reset password'],
   activate: ['启用', 'Activate'], deactivate: ['停用', 'Deactivate'], createOwner: ['创建所有者', 'Create owner'],
   user: ['用户', 'User'], warehouse: ['仓库', 'Warehouse'], product: ['产品', 'Product'], receipt: ['收货记录', 'Receipt'],
+  'request-edit': ['申请重新编辑', 'Request edit'], reopen: ['重新开放', 'Reopen'], decline: ['拒绝申请', 'Decline request'],
+  supplement: ['补充单', 'Supplementary sheet'], supplementMovement: ['补充单流水', 'Supplement movement'],
+  offset: ['冲抵', 'Offset'], restoreSettled: ['恢复为已结算', 'Restored settled'], restoreUnsettled: ['恢复为未结算', 'Restored unsettled'],
+  markStock: ['标记已结算', 'Mark settled'], releaseStock: ['回退结算标记', 'Release marks'], cancel: ['取消待补', 'Cancel balance'],
+  cashEntry: ['资金流水', 'Cash entry'], partnerAccount: ['资金账户', 'Partner account'], payment: ['付款', 'Payment'],
+  confirmCompany: ['管理员确认付款', 'Company confirmation'], confirmPartner: ['合作伙伴确认收款', 'Partner confirmation'],
+  opening: ['期初余额', 'Opening balance'], settlement: ['结算', 'Settlement'], reversal: ['结算冲回', 'Settlement reversal'],
+  settlementSheet: ['结算单', 'Settlement sheet'], reverse: ['撤销', 'Reverse'],
   stock: ['库存', 'Stock'], stockLine: ['库存明细', 'Stock line'], orderField: ['自定义列', 'Custom column'], file: ['文件', 'File'],
   pending: ['待处理', 'Pending'], available: ['可用', 'Available'], boxed: ['已装箱', 'Boxed'], shipped: ['已发货', 'Shipped'],
   disposed: ['已报废', 'Disposed'], imported: ['补录', 'Imported'],
@@ -31,22 +33,15 @@ const labels = {
   editPlan: ['修改计划', 'Edit plan'], addBox: ['添加一箱', 'Add box'], editBox: ['修改箱子', 'Edit box'], releaseBox: ['解除装箱', 'Release box'],
   assignBatch: ['安排送仓批次', 'Create shipment batch'], editBatch: ['编辑送仓批次', 'Edit shipment batch'], completeBox: ['完成一箱', 'Complete box'], completeBatch: ['完成所选箱子', 'Complete selected boxes'],
   returnBoxes: ['转回计划', 'Return boxes to plan'], restoreBoxes: ['恢复送仓', 'Restore boxes to shipment'], returnBox: ['转回计划', 'Return box to plan'],
-  linkStock: ['关联库存', 'Link stock'], unlinkStock: ['取消关联库存', 'Unlink stock'], split: ['拆分', 'Split'],
+  split: ['拆分', 'Split'],
   upload: ['上传', 'Upload'], update: ['修改', 'Update'], clear: ['超出上限清理', 'Cleared over cap'], download: ['下载', 'Download'],
-  backup: ['备份', 'Backup'], storageSettings: ['存储设置', 'Storage settings'],
+  audit: ['审计日志', 'Audit log'], backup: ['备份', 'Backup'], storageSettings: ['存储设置', 'Storage settings'],
 };
 export const tones = {
-  planned: 'allocated', processing: 'pending', submitted: 'pending', assigned: 'allocated', inProgress: 'allocated', completed: 'available', approved: 'available',
-  rejected: 'hold', cancelled: 'hold', stored: 'available', cleared: 'pending', deleted: 'hold', active: 'available', inactive: 'hold',
+  planned: 'allocated', processing: 'pending', completed: 'available',
+  stored: 'available', cleared: 'pending', deleted: 'hold', active: 'available', inactive: 'hold',
   pending: 'pending', available: 'available', boxed: 'allocated', disposed: 'hold',
 };
-/** @type {Record<string, [string, string]>} */
-export const actionNames = {
-  submit: ['提交', 'Submit'], start: ['开始任务', 'Start task'], approve: ['通过', 'Approve'],
-  reject: ['驳回', 'Reject'], cancel: ['取消', 'Cancel'], withdraw: ['撤回', 'Withdraw'],
-};
-export const actionTones = { submit: 'primary', start: 'primary', approve: 'primary', reject: 'danger', cancel: 'danger' };
-
 export const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 export const label = (key) => labels[key] ? T(...labels[key]) : key ? key[0].toUpperCase() + key.slice(1) : '—';
 export const date = (epoch) => new Intl.DateTimeFormat(locale(), { dateStyle: 'medium' }).format(epoch);
@@ -55,9 +50,6 @@ export function isoDate(epoch = Date.now()) {
   const value = new Date(epoch);
   return new Date(epoch - value.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
-const symbols = { CNY: '¥', USD: 'US$', CAD: 'C$', USDT: 'USDT ' };
-export const money = (cents, currency) => (symbols[currency] ?? currency + ' ') +
-  (cents / 100).toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const lookup = (rows) => Object.fromEntries(rows.map((row) => [row.id, row]));
 const hue = (text = '') => [...text].reduce((sum, char) => sum + char.codePointAt(0), 0) % 8;
 export const avatar = (name, size = '') => `<span class="avatar av-${hue(name)} ${size}" aria-hidden="true">${esc([...String(name).trim()][0]?.toUpperCase() || '?')}</span>`;
@@ -87,14 +79,13 @@ export function table(cols, rows, emptyText = T('暂无记录。', 'No records y
   const cell = (index) => numbers.has(index) ? ' class="num"' : '';
   const headers = cols.map((col, index) => `<th scope="col"${cell(index)}>${typeof col === 'object' ? col.html : esc(col)}</th>`).join('');
   const body = rows.map((row) => {
+    if (row.groupHeader) return `<tr class="tbl-group"><td colspan="${cols.length}">${row.groupHeader}</td></tr>`;
     const cells = (row.cells ?? row).map((value, index) => `<td${cell(index)}>${value}</td>`).join('');
     return `<tr${row.href ? ` class="tap" data-href="${esc(row.href)}"` : ''}${row.attrs ? ' ' + row.attrs : ''}>${cells}</tr>${row.after ?? ''}`;
   }).join('');
   const footer = totals ? `<tfoot><tr><th scope="row">${totals[0]}</th>${totals.slice(1).map((value, i) => `<td${cell(i + 1)}>${value}</td>`).join('')}</tr></tfoot>` : '';
   return `<div class="tbl-wrap"><table class="tbl"><thead><tr>${headers}</tr></thead><tbody>${body}</tbody>${footer}</table></div>`;
 }
-export const link = (url) => url && /^https?:\/\//i.test(url)
-  ? `<a class="link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${ic('link', 13)}${T('打开参考', 'Open reference')}</a>` : '—';
 export const filterValues = (raw = '') => Object.fromEntries(new URLSearchParams(raw));
 export const warehouse = (rows, actor, value = rows.length === 1 ? rows[0].id : '') => choose(T('仓库', 'Warehouse'), 'warehouseId', [...(rows.length > 1 ? [['', T('请选择仓库', 'Select a warehouse')]] : []), ...rows.map((row) => [row.id, row.name])], value);
 export const categoryName = (row) => (row.category || row.categoryZh) ? T(row.categoryZh || '待补中文名', row.category || 'English name pending') : '';
@@ -104,7 +95,6 @@ export const categoryChoices = (rows) => [...rows.reduce((found, row) => found.h
   : found.set(categoryKey(row), categoryKey(row) === 'none' ? T('未分类', 'Uncategorized') : categoryName(row)), new Map())]
   .sort(([left], [right]) => Number(left === 'none') - Number(right === 'none') || left.localeCompare(right));
 export const product = (rows, value) => choose(T('产品', 'Product'), 'productId', rows.map((row) => [row.id, [row.code, categoryName(row)].filter(Boolean).join(' · ')]), value);
-export const currency = () => choose(T('币种', 'Currency'), 'currency', ['CAD', 'USD', 'CNY', 'USDT'].map((code) => [code, code]));
 export const quantity = (value = 1) => field(T('数量', 'Quantity'), 'quantity', 'type="number" min="1" max="100000" required inputmode="numeric"', value);
 export const button = (action, text, id = '', attrs = '', tone = '') =>
   `<button class="btn sm ${tone}" type="button" data-action="${action}" data-id="${esc(id)}" ${attrs}>${esc(text)}</button>`;
@@ -112,7 +102,6 @@ export const productCell = (row) => row ? `<div class="cell-2"><span class="bold
 export const checkbox = (key, text, checked = false) => `<label class="checkline"><input type="checkbox" name="${key}" value="1"${checked ? ' checked' : ''}> ${esc(text)}</label>`;
 export const yesNo = (value, tone = 'available', note = '') => `<span class="yn"><span class="pill ${value ? tone : ''}">${value ? T('是', 'Yes') : T('否', 'No')}</span>${note}</span>`;
 export const importField = (actor) => actor.canImport ? field(T('补录：原始日期（选填）', 'Import: original date (optional)'), 'importedAt', `type="date" max="${isoDate()}"`) : '';
-export const importedTag = (row) => row.imported ? ' ' + tag(label('imported')) : '';
 export const passwordAttrs = (actor) => `type="password" required minlength="${actor.passwordMin ?? 8}" autocomplete="new-password"`;
 export const editButton = (dialog) => `<button class="icon-btn row-edit" type="button" data-action="open-dialog" data-dialog="${esc(dialog)}"
   title="${T('编辑', 'Edit')}" aria-label="${T('编辑', 'Edit')}">${ic('pencil', 14)}</button>`;

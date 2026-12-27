@@ -3,15 +3,13 @@ export type Actor = { id: string; username: string; alias: string; role: Role; o
 export type Warehouse = { id: string; name: string; location: string; city?: string; region?: string; country?: string; partnerId?: string; street1?: string; street2?: string; postalCode?: string }
 export type Product = { id: string; code: string; category?: string; categoryZh?: string; createdAt?: number }
 export type InventoryRow = { warehouseId: string; warehouse: string; productId: string; code: string; category?: string; categoryZh?: string; onHand: number; pending: number; available: number; boxed: number; disposed: number }
-export type StockLine = { id: string; warehouseId: string; warehouse: string; productId: string; code: string; category?: string; categoryZh?: string; receiptId?: string | null; recordId?: string | null; record?: string | null; quantity: number; status: 'pending' | 'available' | 'boxed' | 'disposed'; settled: boolean; notes: string; createdAt: number; dueDate: number | null }
-export type RecordKind = 'outboundOrder' | 'task' | 'request'
+export type StockLine = { id: string; warehouseId: string; warehouse: string; productId: string; code: string; category?: string; categoryZh?: string; receiptId?: string | null; recordId?: string | null; record?: string | null; quantity: number; status: 'pending' | 'available' | 'boxed' | 'disposed'; settled: boolean; offsetAvailable: number; supplementRemaining: number | null; notes: string; createdAt: number; shipDate: number | null }
 export type BoxItem = { productId: string; quantity: number }
 export type PackedBox = { items: BoxItem[]; sizeCm?: string; weightKg?: number; label?: string; id?: string; status?: string; restoreBlocked?: string }
-export type ShipmentBatch = { id: string; date?: string; dueDates?: number[]; inboundNumber?: string; state: string; createdAt?: number; boxes: Array<PackedBox & { id: string; status: string }> }
+export type ShipmentBatch = { id: string; date?: string; inboundNumber?: string; state: string; createdAt?: number; completed: number; boxes: Array<PackedBox & { id: string; status: string }> }
 export type RecordRow = {
-  id: string; kind: RecordKind; warehouseId: string; ownerId: string; title: string; notes?: string; state: string; reason?: string | null
-  details: Record<string, any>; createdAt: number; updatedAt: number; imported?: boolean; actions?: string[]
-  stock?: StockLine[]; stockEditable?: boolean; history?: Array<{ id: string; time: number; actorName?: string; onBehalfOfName?: string; action: string; payload: Record<string, unknown> }>
+  id: string; kind: 'outboundOrder'; warehouseId: string; ownerId: string; title: string; notes?: string; state: string
+  details: Record<string, any>; createdAt: number; updatedAt: number; imported?: boolean
 }
 export type OrderFieldDefinition = { id: string; name: string; nameZh: string; warehouseId?: string | null; visibility: 'admin' | 'view' }
 export type OrderFieldValue = { fieldId: string; recordId: string; value: string }

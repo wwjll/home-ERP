@@ -1,6 +1,6 @@
 import { post, patch } from '../data/api-client';
 import { T } from '../i18n/preferences';
-import { homeValues, withoutBlanks, addressError, linkGone, takenEmail } from './inputs.js';
+import { homeValues, addressError, linkGone, takenEmail } from './inputs.js';
 
 export function accountsForms(ctx) {
   const { signIn, signInState } = ctx;
@@ -53,26 +53,6 @@ export function accountsForms(ctx) {
         throw new Error(known[error.message] ?? error.message);
       }
       return T(`验证链接已发送到 ${email}，请在 24 小时内打开。`, `A verification link was sent to ${email}. Open it within 24 hours.`);
-    },
-    async product(_form, data) {
-      try {
-        await post('/products', withoutBlanks(Object.fromEntries(data), ['importedAt']));
-      } catch (error) {
-        if (error.status === 409) throw new Error(T('这个编码已存在。', 'This code already exists.'));
-        if (error.message === 'Enter both category translations') throw new Error(T('请填写分类的中英文名称，或将两项都留空。', 'Enter the category in both languages or leave both fields blank.'));
-        throw error;
-      }
-      return T('产品已添加。', 'Product added.');
-    },
-    async 'edit-product'(element, data) {
-      try {
-        await patch('/products/' + element.dataset.id, Object.fromEntries(data));
-      } catch (error) {
-        if (error.status === 409) throw new Error(T('这个编码已被其他产品使用。', 'Another product already uses this code.'));
-        if (error.message === 'Enter both category translations') throw new Error(T('请填写分类的中英文名称，或将两项都留空。', 'Enter the category in both languages or leave both fields blank.'));
-        throw error;
-      }
-      return T('产品已更新。', 'Product updated.');
     },
     async 'add-warehouse'(element, data) {
       await post('/warehouses', { partnerId: element.dataset.id, home: homeValues(element) }).catch((error) => { throw addressError(error); });

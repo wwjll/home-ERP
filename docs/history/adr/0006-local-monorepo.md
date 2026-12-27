@@ -25,10 +25,9 @@ Drizzle batches contain the business changes and their audit entries. Serialize
 write operations in the server so dependent reads and writes see a consistent
 state. Inventory writes additionally have database constraints.
 
-The first local baseline includes user and warehouse setup, catalog, receiving,
-processing pending stock, outbound orders, outbound custom fields, fixed-reward
-tasks, request review, attachments and an audit view (settlement lines were
-removed on 2026-12-21).
+The local baseline includes user and warehouse setup, catalog, receiving,
+processing pending stock, outbound orders, outbound custom fields, box
+labels and an audit view. The owner retired tasks and requests on 2026-12-23.
 Stock quantities are grouped by warehouse and product. It runs on loopback by
 default. Attachments use `FileStore` with a
 private disk adapter under `.file/`, locally and on the deployed server. The

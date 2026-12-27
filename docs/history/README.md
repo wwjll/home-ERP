@@ -56,6 +56,22 @@ the decisions behind them.
 | 2026-12-23 | [ADR-0014](adr/0014-single-database.md) One persistent SQLite database, data switching and JSON seeds retired | Technical |
 | 2026-12-23 | [One outbound order lifecycle](decisions.md#2026-12-23--one-outbound-order-lifecycle) and list columns | Business |
 | 2026-12-23 | [ADR-0015](adr/0015-online-entry-points.md) Online workspaces, local entry points and removal of the legacy application | Technical |
+| 2026-12-23 | [Single ship date and History editing](decisions.md#2026-12-23--single-ship-date-and-history-editing) | Business |
+| 2026-12-23 | [Outbound list visibility and layout](decisions.md#2026-12-23--outbound-list-visibility-and-layout) | Business |
+| 2026-12-23 | [History grouped by ship date](decisions.md#2026-12-23--history-grouped-by-ship-date) | Business |
+| 2026-12-23 | [Disposed and shipped stock tables](decisions.md#2026-12-23--disposed-and-shipped-stock-tables) | Business |
+| 2026-12-23 | [Finance heading and manual stock settlement](decisions.md#2026-12-23--finance-heading-and-manual-stock-settlement) | Business |
+| 2026-12-23 | [Super admin control of backups and logs](decisions.md#2026-12-23--super-admin-control-of-backups-and-logs) | Business |
+| 2026-12-25 | [Backup selection](decisions.md#2026-12-25--backup-selection) | Business |
+| 2026-12-25 | [Document selection](decisions.md#2026-12-25--document-selection) | Business |
+| 2026-12-25 | [Settlement reconciliation](decisions.md#2026-12-25--settlement-reconciliation) | Business |
+| 2026-12-25 | [Settlement marks and replacement balances](decisions.md#2026-12-25--settlement-marks-and-replacement-balances) | Business |
+| 2026-12-25 | [Stock settlement provenance](adr/0016-stock-settlement-provenance.md) | ADR-0016 |
+| 2026-12-25 | [Settlement product selection](decisions.md#2026-12-25--settlement-product-selection) | Business |
+| 2026-12-25 | [Shared partner balances and payment confirmation](decisions.md#2026-12-25--shared-partner-balances-and-payment-confirmation) | Business |
+| 2026-12-25 | [Partner cash ledger](adr/0017-partner-cash-ledger.md) | ADR-0017 |
+| 2026-12-26 | [Local preview data](decisions.md#2026-12-26--local-preview-data) | Development |
+| 2026-12-26 | [Overview map overlays](decisions.md#2026-12-26--overview-map-overlays) | UI |
 
 ## Not yet recorded here
 

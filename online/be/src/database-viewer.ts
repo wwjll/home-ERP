@@ -5,13 +5,13 @@ import type { ApiEnv } from './auth.ts';
 import type { Database } from './database.ts';
 import { fail } from './errors.ts';
 import { requireCapability } from './permissions.ts';
-import { audit, files, orderFields, orderFieldValues, processing, products, receipts, records, sessions,
-  settings, stockLines, users, warehouses } from './schema.ts';
+import { audit, cashEntries, partnerAccounts, payments, files, orderFields, orderFieldValues, processing, products, receipts, records, sessions, settlementItems, settlementSheets, settlementSupplements, supplementMovements,
+  settings, stockDisposed, stockLines, stockShipped, users, warehouses } from './schema.ts';
 
 const hiddenColumns = new Set([users.passwordHash.name, sessions.tokenHash.name, files.storageKey.name]);
 const tables = new Map<string, string[]>();
-for (const table of [audit, files, orderFields, orderFieldValues, products, receipts, records, sessions,
-  settings, stockLines, processing, users, warehouses]) {
+for (const table of [audit, cashEntries, partnerAccounts, payments, files, orderFields, orderFieldValues, products, receipts, records, sessions, settlementItems, settlementSheets, settlementSupplements, supplementMovements,
+  settings, stockLines, stockDisposed, stockShipped, processing, users, warehouses]) {
   tables.set(getTableName(table), Object.values(getTableColumns(table)).map(column => column.name).filter(name => !hiddenColumns.has(name)));
 }
 const pageSize = 50;

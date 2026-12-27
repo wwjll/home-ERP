@@ -27,11 +27,18 @@ application and enforce their roles on the API.
 Copy `.env.example` to `.env` to customize the port and data directory.
 The default data directory is `.data`. Run one server per data directory.
 
+## Local preview
+
+Use `npm run start:preview` and `npm run dev:fe:preview` in separate
+terminals. Open [Records in the preview](http://127.0.0.1:5175/online/#settlements/section=history).
+The API on port 3100 uses the local `.date-test/` directory with mail disabled.
+See [development data](docs/tech/development.md) for storage and setup.
+
 ## Files and backups
 
-Local attachments use `.file/attachments/real/` for `.data`. Keep `.file/` private. Files have no
-expiry; Files · Backup sets a storage cap, and the oldest uploads are cleared
-when an upload goes over it.
+Local attachments use `.file/attachments/real/` for `.data`. Keep `.file/` private.
+Files · Backup sets a cap for box labels and clears the oldest labels
+first. Payment proofs stay with the payment outside this cap.
 
 The running server backs up the database on change, daily or weekly, as chosen
 on Files · Backup, and deletes the oldest backups beyond the backup cap.
@@ -44,9 +51,15 @@ attachments and snapshots on its disk (ADR-0001, ADR-0005).
 
 ## Baseline Scope
 
-Orders use item totals per product, and tasks support fixed rewards. The PRD
-(`docs/business/prd.md`) is the reference for what is not built yet,
-such as per-piece rewards, stock counts, messaging, offline sync and MCP.
+Outbound orders use item totals per product. Finance compares settlement
+quantities against available and shipped stock per product. Admin completion
+marks stock lines and posts priced settlements to the partner account.
+[Records](docs/business/transactions.md) under Settlements
+shows warehouse sheets and partner account activity. Payments post after
+separate confirmation by both parties. Replacement units after disposal stay separate
+from the cash balance. See
+`docs/business/prd.md` for the current scope and `docs/TODO.md` for
+deferred work such as stock counts, messaging, offline sync and MCP.
 
 ## Development
 

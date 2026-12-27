@@ -15,6 +15,7 @@ import type { FileStore } from './file-store.ts';
 import { createFiles } from './files.ts';
 import { mailerFromEnv } from './mail.ts';
 import type { Mailer } from './mail.ts';
+import { createTransactions } from './operations/transactions.ts';
 import { createOperations } from './operations.ts';
 import { createOrderFields } from './order-fields.ts';
 
@@ -30,7 +31,7 @@ export function createApp(db: Database, storage: FileStore, secureCookie = false
     contentSecurityPolicy: {
       defaultSrc: ["'self'"], baseUri: ["'self'"], frameAncestors: ["'none'"],
       formAction: ["'self'"], objectSrc: ["'none'"], imgSrc: ["'self'", 'blob:', 'data:'],
-      frameSrc: ["'self'", 'blob:'], // OUT-06: PDF label previews use a temporary blob URL.
+      frameSrc: ["'self'", 'blob:'], // OUT-06, FILE-10: PDF previews use a temporary blob URL.
       // ADR-0009: Mapbox Standard decodes its 3D landmark models with WebAssembly; JavaScript eval stays blocked.
       scriptSrc: ["'self'", "'wasm-unsafe-eval'"],
       // UI-07: the overview map loads Mapbox styles, tiles and geocoding results (ADR-0009).
@@ -48,7 +49,7 @@ export function createApp(db: Database, storage: FileStore, secureCookie = false
     await next();
   });
   app.use('/api/*', async (context, next) => {
-    if (context.req.method === 'POST' && context.req.path === '/api/files') return next();
+    if (context.req.method === 'POST' && ['/api/files', '/api/transactions/payments'].includes(context.req.path)) return next();
     return bodyLimit({ maxSize: 131072, onError: () => fail(413, 'Request body too large') })(context, next);
   });
   app.get('/api/health', (context) => context.json({ ok: true }));
@@ -59,6 +60,7 @@ export function createApp(db: Database, storage: FileStore, secureCookie = false
   app.get('/api/map', (context) => context.json({ token: process.env.MAPBOX_TOKEN || null }));
   app.route('/api', createDatabaseViewer(db));
   app.route('/api', operations);
+  app.route('/api/transactions', createTransactions(db, write, storage));
   app.route('/api', createOrderFields(db, write));
   app.route('/api', fileRoutes);
   app.route('/api', backupRoutes);

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { formatAddress, homeName } from '../address.ts';
 import type { HomeAddress } from '../address.ts';
@@ -10,14 +10,10 @@ import { can } from '../permissions.ts';
 import { records, stockLines, warehouses } from '../schema.ts';
 
 export type RecordRow = typeof records.$inferSelect;
-export const isFinal = (record: RecordRow) => ['completed', 'cancelled', 'approved', 'rejected', 'withdrawn'].includes(record.state);
-export function visibleRecord(actor: Actor, record: RecordRow) {
-  if (isAdmin(actor)) return true;
-  return record.kind === 'outboundOrder' ? actor.warehouseIds.includes(record.warehouseId) : actor.id === record.ownerId;
-}
+export const isFinal = (record: RecordRow) => record.state === 'completed';
 export async function getRecord(db: Database, actor: Actor, id: string) {
-  const record = await db.select().from(records).where(eq(records.id, id)).get();
-  if (!record || !visibleRecord(actor, record)) fail(404, 'Record not found');
+  const record = await db.select().from(records).where(and(eq(records.kind, 'outboundOrder'), eq(records.id, id))).get();
+  if (!record || (!isAdmin(actor) && !actor.warehouseIds.includes(record.warehouseId))) fail(404, 'Record not found');
   return record;
 }
 export function requirePartner(actor: Actor) {
@@ -35,7 +31,6 @@ export function importTime(actor: Actor, at: number | undefined) {
 
 export const quantityInput = z.number().int().min(1).max(100000);
 export const countInput = z.number().int().min(0).max(100000);
-export const centsInput = z.number().int().min(0).max(100000000);
 
 export const homeRow = (alias: string, home: HomeAddress, taken: string[]) => ({ ...home, name: homeName(alias, home.city, taken), location: formatAddress(home) });
 

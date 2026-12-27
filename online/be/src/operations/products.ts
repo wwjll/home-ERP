@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, eq, ne } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { resolveCategory } from '../../../shared/product-categories.ts';
 import type { ApiEnv } from '../auth.ts';
 import { auditChange, auditUpdate } from '../database.ts';
 import type { Database, Write } from '../database.ts';
@@ -10,15 +11,18 @@ import { products } from '../schema.ts';
 import { body, optionalText, required } from '../validation.ts';
 import { requirePartner } from './shared.ts';
 
-const categoryLabels = [["Mask","面罩"], ["Nebulizer","雾化器"], ["Accessory","配件"], ["Battery","电池"], ["Humidifier","湿化器"]];
+// Older clients can still send just one label for these non-preset categories.
+const legacyLabels = [['Nebulizer', '雾化器'], ['Accessory', '配件'], ['Battery', '电池'], ['Humidifier', '湿化器']];
 const productInput = z.object({
   code: required(48).transform((code) => code.toUpperCase()), category: optionalText(60), categoryZh: optionalText(60),
 }).strict().transform(input => {
-  if (Boolean(input.category) === Boolean(input.categoryZh)) return input;
+  const labels = resolveCategory(input.category, input.categoryZh);
+  if (labels) return { code: input.code, ...labels };
+  if (input.category && input.categoryZh) fail(400, 'Category translations do not match');
   const name = (input.category || input.categoryZh).toLowerCase();
-  const labels = categoryLabels.find(([en, zh]) => en.toLowerCase() === name || zh === name);
-  if (!labels) fail(400, 'Enter both category translations');
-  return { ...input, category: labels[0], categoryZh: labels[1] };
+  const legacy = legacyLabels.find(([en, zh]) => en.toLowerCase() === name || zh === name);
+  if (!legacy) fail(400, 'Enter both category translations');
+  return { code: input.code, category: legacy[0], categoryZh: legacy[1] };
 });
 
 export function createProductRoutes(db: Database, write: Write) {

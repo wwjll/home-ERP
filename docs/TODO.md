@@ -14,6 +14,12 @@
   machine or drive the owner has, or Cloudflare R2's free 10 GB (not yet
   approved: no extra services for now).
 - [ ] Feishu and Notion mirrors.
+- [ ] **Cross-page query caching (deferred).** GET requests currently use
+  `staleTime: 0` in `online/fe/src/data/api-client.ts`. Evaluate reusing product
+  and warehouse data across pages with TanStack Query. Decide how fresh
+  inventory, orders, settlements and transactions must be, including changes made by other
+  users. Invalidate affected queries after writes and preserve cache isolation
+  when signing in, signing out or acting as a partner.
 
 ## Next
 
@@ -46,8 +52,7 @@
   actual count, and differences highlighted before submitting.
 - [ ] **Inbound notice (RCV-05), not built** (checked 2026-12-22): an admin
   announces an expected shipment, and the partner confirms it on arrival.
-- [ ] **SOP links on processing steps (PRC-03, DOC-01), not built** (checked
-  2026-12-22): only a task can hold a reference link.
+- [ ] **SOP links on processing steps (PRC-03, DOC-01, DOC-02)** remain unbuilt.
 - [ ] **Offline fallback (OFF-02 to OFF-07), not built** (checked 2026-12-21):
   only OFF-01 holds, since every save goes straight to the server. A failed
   request shows "Could not reach Home-ERP" (`online/fe/src/data/api-client.ts`), with
@@ -62,16 +67,8 @@
   box forms pick the product from a plain list (`product` in
   `online/fe/src/shared/fields.js`). Add search by code so a long catalog
   stays easy to use.
-- [ ] **Task category, per-piece reward and completed quantity (TSK-02,
-  TSK-03, TSK-05), not built** (checked 2026-12-22): a task stores one fixed
-  reward and its currency (`online/be/src/operations/records.ts`). Missing: the
-  category label (`Paid task` / `Small task`); the per-piece reward (unit
-  price × confirmed quantity); the completed quantity a partner submits and
-  the admin confirms; more than one reference link on a task, and a link field
-  on the result (it is free text). Rewards are negotiated as a single agreed
-  amount for now (TSK-03).
 - [ ] **Remaining structured fields in stock line notes (INV-08, INV-10)**
-  (raised 2026-12-23): with the delivery due date defined in INV-01, decide how to
+  (raised 2026-12-23): with the ship date defined in INV-01, decide how to
   store the batch label and import source. Examples include `Refurbished
   batch. 3 damaged of 13` and `Notion 出入库 · 计划送仓`. Decide whether to
   drop counts already shown by disposed lines and how to preserve per-unit
@@ -81,8 +78,8 @@
 
 ## Features (after v1)
 
-- [ ] **Reports and statistics**: templates (monthly, annual, task rewards and
-  requests per partner, inventory snapshot, `Pending` ageing, unsettled stock
+- [ ] **Report templates and exports** beyond the read-only By product view (FIN-01). Templates (monthly, annual,
+  inventory snapshot, `Pending` ageing, unsettled stock
   lines), their contents,
   CSV/XLSX export, generation via MCP, ad-hoc AI queries over a reporting view.
 - [ ] **Accessory consumption**: when marking processing done, optionally record

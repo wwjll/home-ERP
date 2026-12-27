@@ -8,18 +8,29 @@ for standalone shipments (OUT-10). Use `npm start` for this database.
 Backups and private attachments are separate (BKP-02,
 FILE-09). The in-app database viewer stays read-only (SUP-07).
 
-Automated tests create temporary databases with their own fixtures. For
-manual testing, point the API at a temporary directory with `DATA_DIR`,
-disable outbound mail and direct Vite to the isolated port. Never run
-write tests against the working database.
+## Manual preview
 
-For example, export `VITE_PORT=5196` in both test terminals. In the API
-terminal set a fresh temporary `DATA_DIR`, `PORT=3186` and empty
-`SMTP_HOST`, `SMTP_USER` and `SMTP_PASS` before running `npm start`.
-In the frontend terminal use
-`VITE_API_TARGET=http://127.0.0.1:3186 npm run dev:fe`. Open
-`http://localhost:5196/online/`. The API does not redirect non-default
-ports to the working frontend by default (ADR-0015).
+Run `npm run start:preview` and `npm run dev:fe:preview` from the root in
+separate terminals. Open [the preview](http://127.0.0.1:5175/online/).
+Use a separate browser profile if the working client also uses 127.0.0.1.
+The preview API binds to 127.0.0.1 on port 3100, with SMTP disabled.
+The frontend proxy on port 5175 points only to this API. Vite serves
+frontend sources and dependencies and excludes runtime storage.
+
+The API runs inside the ignored `.date-test/` directory with `DATA_DIR=.`.
+This keeps all manual preview state local to that directory.
+
+| Path relative to `.date-test/` | Contents |
+| --- | --- |
+| `home-erp.sqlite` | Preview records and sessions |
+| `attachments/` | Box labels and payment proofs |
+| `.file/db_cp/` | Preview database snapshots |
+
+Reuse the existing preview across restarts. On a fresh checkout only,
+create the directory with `mkdir -m 700 .date-test` and initialize a local
+owner with `DATA_DIR=.date-test npm run owner -- preview-owner`. Never
+copy the working database or credentials into the preview. Automated tests
+continue to create temporary databases with their own fixtures.
 
 The former development controls are listed in
 [withdrawn requirements](../business/withdrawn.md).

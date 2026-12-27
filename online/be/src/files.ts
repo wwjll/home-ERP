@@ -1,3 +1,4 @@
+import { attachment, downloadAttachment, fileLimit } from './attachments.ts';
 import { randomUUID } from 'node:crypto';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
@@ -13,19 +14,8 @@ import { files, records } from './schema.ts';
 import { capBytes, readStorageSettings } from './storage-settings.ts';
 import { body, idInput, recordKind } from './validation.ts';
 
-const categoryInput = z.enum(['label', 'evidence']);
-const fileLimit = 10 * 1024 * 1024;
+const boxLabels = and(eq(files.entity, 'outboundOrder'), eq(files.category, 'label'));
 type FileRow = typeof files.$inferSelect;
-
-function mimeType(bytes: Uint8Array) {
-  const header = Buffer.from(bytes.subarray(0, 12));
-  if (header.subarray(0, 5).toString('ascii') === '%PDF-') return 'application/pdf';
-  if (header.length > 2 && header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff) return 'image/jpeg';
-  if (header.subarray(0, 8).toString('hex') === '89504e470d0a1a0a') return 'image/png';
-  if (header.subarray(0, 6).toString('ascii').match(/^GIF8[79]a$/)) return 'image/gif';
-  if (header.subarray(0, 4).toString('ascii') === 'RIFF' && header.subarray(8, 12).toString('ascii') === 'WEBP') return 'image/webp';
-  fail(415, 'Upload a PDF or a JPEG, PNG, GIF or WebP image');
-}
 
 function expose(file: FileRow, actor: Actor, finalized: boolean) {
   const { storageKey: _storageKey, ...visible } = file;
@@ -35,7 +25,7 @@ function expose(file: FileRow, actor: Actor, finalized: boolean) {
 export function createFiles(db: Database, write: Write, storage: FileStore) {
   const app = new Hono<ApiEnv>();
   async function readFile(actor: Actor, id: string) {
-    const file = await db.select().from(files).where(eq(files.id, id)).get();
+    const file = await db.select().from(files).where(and(boxLabels, eq(files.id, id))).get();
     if (!file) fail(404, 'File not found');
     const record = await getRecord(db, actor, file.rec);
     return { file, record, finalized: isFinal(record) };
@@ -68,7 +58,7 @@ export function createFiles(db: Database, write: Write, storage: FileStore) {
   }
   // FILE-02: the oldest stored uploads that must go for the stored total to fit `cap` bytes; `keep` (a new upload) never goes.
   async function overCap(cap: number, keep?: string) {
-    const stored = await db.select().from(files).where(eq(files.state, 'stored')).orderBy(asc(files.uploadedAt), asc(files.id));
+    const stored = await db.select().from(files).where(and(boxLabels, eq(files.state, 'stored'))).orderBy(asc(files.uploadedAt), asc(files.id));
     const used = stored.reduce((sum, file) => sum + file.size, 0);
     let total = used;
     const chosen: FileRow[] = [];
@@ -109,41 +99,27 @@ export function createFiles(db: Database, write: Write, storage: FileStore) {
       const record = await getRecord(db, actor, rec);
       finalized = isFinal(record);
     } else requireAdmin(actor);
-    const rows = await db.select().from(files).where(rec ? eq(files.rec, rec) : undefined).orderBy(desc(files.uploadedAt));
+    const rows = await db.select().from(files).where(and(boxLabels, rec ? eq(files.rec, rec) : undefined)).orderBy(desc(files.uploadedAt));
     return context.json(rows.map((file) => expose(file, actor, finalized)));
   });
   app.post('/files', bodyLimit({ maxSize: fileLimit + 65536, onError: () => fail(413, 'File must be at most 10 MB') }), async (context) => {
     const actor = context.get('actor');
     const form = await context.req.formData().catch(() => fail(400, 'Expected a multipart file upload'));
     // `box` names an outbound order box (by ID) whose label this file becomes.
-    const input = z.object({ rec: idInput, entity: recordKind, category: categoryInput, box: z.string().min(1).max(64).optional() })
-      .parse({ rec: form.get('rec'), entity: form.get('entity'), category: form.get('category'), box: form.get('box') ?? undefined });
+    const input = z.object({ rec: idInput, entity: recordKind, category: z.literal('label'), box: z.string().min(1).max(64) })
+      .parse({ rec: form.get('rec'), entity: form.get('entity'), category: form.get('category'), box: form.get('box') });
     const { box: boxKey, ...fileInput } = input;
     const blob = form.get('file');
-    if (!(blob instanceof File) || !blob.size) fail(400, 'Choose a non-empty file');
-    if (blob.size > fileLimit) fail(413, 'File must be at most 10 MB');
-    const name = blob.name.replace(/[\u0000-\u001f\u007f/\\]/gu, '_').trim().slice(0, 180) || 'attachment';
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    const contentType = mimeType(bytes);
+    const { name, bytes, contentType } = await attachment(blob);
     const id = randomUUID();
     const result = await write(async () => {
       const record = await getRecord(db, actor, input.rec);
-      if (record.kind !== input.entity || isFinal(record)) fail(409, 'Attachments cannot be uploaded to this record');
-      if (record.kind === 'outboundOrder' && boxKey === undefined) fail(400, 'Outbound orders take files only as box labels');
-      const count = await db.$count(files, and(eq(files.rec, record.id), eq(files.state, 'stored')));
-      if ('category' in record.details && record.details.category === 'reimbursement') {
-        if (input.category !== 'evidence' || !contentType.startsWith('image/')) fail(400, 'Upload a reimbursement evidence image');
-        if (count) fail(409, 'A reimbursement can have only one evidence image');
-      }
-      // OUT-06: a box keeps one label file, so box labels are outside the 10-file cap and replace the previous label.
+      if (isFinal(record)) fail(409, 'Attachments cannot be uploaded to this record');
       const details = record.details;
-      const boxes = boxKey === undefined ? undefined : 'boxes' in details ? details.boxes : undefined;
-      if (boxKey !== undefined && (input.category !== 'label' || !boxes)) fail(400, 'Box labels belong to outbound order boxes');
-      const box = boxes?.find(entry => entry.id === boxKey);
-      if (boxKey !== undefined && !box) fail(404, 'Box not found');
-      if (!box && count >= 10) fail(409, 'A record can have up to 10 stored files');
-      const previous = box?.label
-        ? await db.select().from(files).where(and(eq(files.id, box.label), eq(files.rec, record.id), eq(files.state, 'stored'))).get()
+      const box = details.boxes.find(entry => entry.id === boxKey);
+      if (!box) fail(404, 'Box not found');
+      const previous = box.label
+        ? await db.select().from(files).where(and(boxLabels, eq(files.id, box.label), eq(files.rec, record.id), eq(files.state, 'stored'))).get()
         : undefined;
       const storageKey = await storage.put(id, bytes, contentType);
       const time = Date.now();
@@ -152,22 +128,20 @@ export function createFiles(db: Database, write: Write, storage: FileStore) {
         uploadedBy: actor.id, uploadedAt: time, deletedAt: null, deletedBy: null,
       };
       const labelStatements = [];
-      if (box) {
-        box.label = id;
-        // Shipment batches keep box snapshots; they show the same label.
-        for (const batch of 'batches' in details ? details.batches : []) {
-          for (const entry of batch.boxes) if (entry.id === box.id) entry.label = id;
-        }
-        labelStatements.push(db.update(records).set({ details, updatedAt: time }).where(eq(records.id, record.id)));
-        if (previous) {
-          labelStatements.push(
-            db.update(files).set({ state: 'deleted', deletedBy: actor.id, deletedAt: time }).where(eq(files.id, previous.id)),
-            auditChange(db, actor, 'file', previous.id, 'delete', { rec: record.id, name: previous.name, replacedBy: id }),
-          );
-        }
+      box.label = id;
+      // Shipment batches keep box snapshots; they show the same label.
+      for (const batch of details.batches) {
+        for (const entry of batch.boxes) if (entry.id === box.id) entry.label = id;
+      }
+      labelStatements.push(db.update(records).set({ details, updatedAt: time }).where(eq(records.id, record.id)));
+      if (previous) {
+        labelStatements.push(
+          db.update(files).set({ state: 'deleted', deletedBy: actor.id, deletedAt: time }).where(eq(files.id, previous.id)),
+          auditChange(db, actor, 'file', previous.id, 'delete', { rec: record.id, name: previous.name, replacedBy: id }),
+        );
       }
       try {
-        await db.batch([db.insert(files).values(row), auditChange(db, actor, 'file', id, 'upload', { rec: input.rec, name, ...(box ? { box: boxKey } : {}) }),
+        await db.batch([db.insert(files).values(row), auditChange(db, actor, 'file', id, 'upload', { rec: input.rec, name, box: boxKey }),
           ...labelStatements]);
       } catch (error) {
         await storage.delete(storageKey).catch(() => console.error('Unable to remove uncommitted file', id));
@@ -203,13 +177,7 @@ export function createFiles(db: Database, write: Write, storage: FileStore) {
     const { file } = await readFile(context.get('actor'), context.req.param('id'));
     if (file.state === 'cleared') fail(410, 'File cleared');
     if (file.state !== 'stored') fail(404, 'File not found');
-    const object = await storage.get(file.storageKey);
-    if (!object) fail(404, 'File unavailable');
-    const name = encodeURIComponent(file.name).replace(/['()*]/g, (char) => '%' + char.charCodeAt(0).toString(16).toUpperCase());
-    return new Response(object.stream, { headers: {
-      'Cache-Control': 'private, no-store', 'Content-Type': file.contentType, 'X-Content-Type-Options': 'nosniff',
-      'Content-Disposition': "attachment; filename*=UTF-8''" + name,
-    } });
+    return downloadAttachment(storage, file);
   });
   app.delete('/files/:id', async (context) => {
     await write(() => remove(context.get('actor'), context.req.param('id')));

@@ -31,7 +31,9 @@ const batchInput = shipmentFields.extend({
 }).strict();
 const editBatchInput = shipmentFields.extend({
   date: z.union([z.iso.date(), z.literal('')]).optional(),
-}).refine(input => input.date !== undefined || input.inboundNumber !== undefined, 'Nothing to change');
+  title: fields.shape.title.optional(),
+  notes: fields.shape.notes.optional(),
+}).refine(input => Object.keys(input).length > 0, 'Nothing to change');
 const completeBatchInput = z.object({ confirmed: z.literal(true), boxIds: batchInput.shape.boxIds }).strict();
 const selectionInput = completeBatchInput.extend({
   action: z.enum(['complete', 'return', 'restore']), from: z.enum(['processing', 'completed', 'returned']),
@@ -42,7 +44,7 @@ const actionInput = z.object({ action: z.enum(['complete', 'return']), confirmed
 type PlanRow = RecordRow & { details: ShippingPlan };
 async function getPlan(db: Database, actor: Actor, id: string): Promise<PlanRow> {
   const record = await getRecord(db, actor, id);
-  if (record.kind !== 'outboundOrder' || record.state !== 'planned' || !('batches' in record.details)) {
+  if (record.state !== 'planned' || !('batches' in record.details)) {
     fail(409, 'This record is not a shipping plan');
   }
   return { ...record, details: record.details };
@@ -74,18 +76,18 @@ function restoreBlock(entry: BatchBox, box: PackedBox | undefined, assigned: boo
   return null;
 }
 
-// OUT-10: resolve deadlines for the visible orders in one query. Keep
-// internal stock IDs out of the API and never store a derived deadline.
+// OUT-10: only unassigned boxes use stock line dates. A batch has its own
+// ship date, even if it is empty. Keep stock line IDs out of the response.
 export async function planViews(db: Database, rows: RecordRow[]) {
-  const ids = rows.filter(row => row.kind === 'outboundOrder').map(row => row.id);
+  const ids = rows.map(row => row.id);
   const dates = new Map<string, Map<string, number>>();
   if (ids.length) {
-    const lines = await db.select({ id: stockLines.id, order: stockLines.recordId, due: stockLines.dueDate })
-      .from(stockLines).where(and(inArray(stockLines.recordId, ids), isNotNull(stockLines.dueDate)));
-    for (const { id, order, due } of lines) {
-      if (!order || due === null) continue;
+    const lines = await db.select({ id: stockLines.id, order: stockLines.recordId, shipDate: stockLines.shipDate })
+      .from(stockLines).where(and(inArray(stockLines.recordId, ids), isNotNull(stockLines.shipDate)));
+    for (const { id, order, shipDate } of lines) {
+      if (!order || shipDate === null) continue;
       const values = dates.get(order) ?? new Map<string, number>();
-      values.set(id, due);
+      values.set(id, shipDate);
       dates.set(order, values);
     }
   }
@@ -94,22 +96,19 @@ export async function planViews(db: Database, rows: RecordRow[]) {
 
 // Summaries are derived on read. A returned box remains in the old batch's
 // snapshot even when it is edited, reassigned or unpacked later.
-export function planView(record: RecordRow, deadlines?: Map<string, number>) {
+export function planView(record: RecordRow, dates?: Map<string, number>) {
   const plan = record.details;
   if (!('batches' in plan)) return record;
   const active = activeAssignments(plan);
   const boxes = plan.boxes.map(box => ({ ...snapshot(box), ...(active.get(box.id) ?? { status: 'planned' }) }));
   const packed = new Map(plan.boxes.map(box => [box.id, box]));
-  function dueDates(entries: { id: string; status: string }[]) {
-    const values = new Set<number>();
-    for (const entry of entries) {
-      if (entry.status === 'returned') continue;
-      for (const id of packed.get(entry.id)?.stockLineIds ?? []) {
-        const date = deadlines?.get(id);
-        if (date != null) values.add(date);
-      }
+  const shipDates = new Set<number>();
+  for (const box of plan.boxes) {
+    if (active.has(box.id)) continue;
+    for (const id of box.stockLineIds) {
+      const date = dates?.get(id);
+      if (date != null) shipDates.add(date);
     }
-    return [...values].sort((a, b) => a - b);
   }
   const batches = plan.batches.map(batch => {
     const completed = batch.boxes.filter(box => box.status === 'completed').length;
@@ -117,9 +116,9 @@ export function planView(record: RecordRow, deadlines?: Map<string, number>) {
     const processing = batch.boxes.length - completed - returned;
     const entries = batch.boxes.map(entry => entry.status === 'returned'
       ? { ...entry, restoreBlocked: restoreBlock(entry, packed.get(entry.id), active.has(entry.id)) } : entry);
-    return { ...batch, boxes: entries, dueDates: dueDates(entries), state: processing ? 'processing' : 'completed', completed, returned, processing };
+    return { ...batch, boxes: entries, state: processing ? 'processing' : 'completed', completed, returned, processing };
   });
-  return { ...record, details: { ...plan, boxes, batches, dueDates: dueDates(boxes.filter(box => box.status === 'planned')),
+  return { ...record, details: { ...plan, boxes, batches, shipDates: [...shipDates].sort((a, b) => a - b),
     progress: { assigned: active.size, total: boxes.length } } };
 }
 
@@ -247,18 +246,23 @@ export function createShippingPlanRoutes(db: Database, write: Write) {
     return context.json({ id }, 201);
   });
 
-  // OUT-08 and CF-10: the partner can edit the ship date and inbound number in any state.
+  // OUT-08: History edits shared plan fields and batch fields in one audited write.
   app.patch('/:id/batches/:batchId', async context => {
     const actor = context.get('actor');
     requirePartner(actor);
-    const { date, inboundNumber } = await body(context, editBatchInput);
+    const input = await body(context, editBatchInput);
     const { id, batchId } = context.req.param();
     await write(async () => {
       const row = await getPlan(db, actor, id);
       const batch = row.details.batches.find(batch => batch.id === batchId);
       if (!batch) fail(404, 'Shipment batch not found');
-      const from = { date: batch.date ?? '', inboundNumber: batch.inboundNumber ?? '' };
-      const to = { date: date ?? from.date, inboundNumber: inboundNumber ?? from.inboundNumber };
+      if ((input.title !== undefined || input.notes !== undefined) && batch.boxes.some(box => box.status === 'processing')) {
+        fail(409, 'Edit the title and notes on the plan while this batch is processing');
+      }
+      const from = { title: row.title, notes: row.notes, date: batch.date ?? '', inboundNumber: batch.inboundNumber ?? '' };
+      const to = { ...from, ...input };
+      row.title = to.title;
+      row.notes = to.notes;
       if (to.date) batch.date = to.date;
       else delete batch.date;
       if (to.inboundNumber) batch.inboundNumber = to.inboundNumber;

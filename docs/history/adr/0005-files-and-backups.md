@@ -6,37 +6,47 @@
 - Updated: 2026-12-17 (self-hosted, ADR-0001: attachments and snapshots stay
   on the server's disk; R2, D1 Time Travel and Cron exports dropped; off-site
   copies deferred to `docs/TODO.md`)
+- Updated: 2026-12-23 (outbound box labels only, FILE-01 and OUT-06)
+- Updated: 2026-12-25. FILE-10 adds payment proofs to private storage (ADR-0017).
 
 ## Decision
 
-Feishu's document and mirror integrations are deferred. Products, processing steps
-and tasks use external link cards for references. AI-recognition photos are transient.
+Feishu document and mirror integrations are deferred. Reference links for
+processing steps are planned. AI recognition photos are transient.
 
 ### Storage and Access
 
 The local server uses `FileStore` to put, get and delete private attachments.
-Use `.file/attachments/test/` and `.file/attachments/real/` for the two data
-sets. Files are named by UUID. Keep `.file/` outside version control and the
+Keep box labels and payment proofs for the working database under `.file/attachments/real/` (ADR-0014).
+Files are named by UUID. Keep `.file/` outside version control and the
 web root. The database stores metadata and a storage key. The deployed
 server keeps the same disk layout. Only the backend reads or writes objects
 after authorization.
 
-Outbound orders, tasks and requests can have attachments. Only users with record
-edit access can upload. Super admins and admins can see all files. Partners
-see outbound files for their own warehouse, task files when assigned to the task
-and request files when they submitted the request. Partners can delete their own
-uploads while the record is open. Admins can delete any file.
+### Payment proofs
 
-Store metadata in the `files` table: `id`, `entity`, `rec`, `category`, `name`,
+Keep the optional proof metadata and storage key in `payments`. Authorize
+the upload and retrieval against the partner account (FIN-09, FILE-10).
+Apply the same file size and type rules as box labels. The payment and
+the proof metadata are saved together. A proof stays out of Documents
+and the cleanup process. Back up its bytes separately from SQLite.
+
+### Box labels
+
+Only outbound boxes accept labels. Admins can upload, read and delete labels
+across warehouses. Partners can upload and read labels for their own
+warehouses and delete their own uploads on open orders. Keep historical
+rows and full snapshots intact when retiring an upload workflow.
+
+Store box label metadata in the `files` table: `id`, `entity`, `rec`, `category`, `name`,
 `content_type`, `size`, `storage_key`, `uploaded_by`, `uploaded_at`,
 `state` (`stored`, `cleared`, `deleted`), `deleted_by` and `deleted_at`.
-The active file limit is 10 per record.
+Each box holds one current label.
 Accept images and PDFs up to 10 MB. Resize phone images to JPEG with a longest
 edge of at most 2000 px. Uploads are online-only and independent of record save.
 
 - `POST /api/files` accepts multipart. Authorize and validate, put the object,
-  then insert the metadata and audit entry in one `db.batch()`. Recheck the
-  active file limit atomically. If the database write fails, attempt to remove
+  then insert the metadata and audit entry in one `db.batch()`. Replace an existing label on that box. If the database write fails, attempt to remove
   the uploaded object.
 - `GET /api/files/:id` checks permission and streams stored files with
   `Cache-Control: private`.
@@ -45,11 +55,12 @@ edge of at most 2000 px. Uploads are online-only and independent of record save.
 
 ### Cleanup
 
-Changed 2026-12-17: files have no expiry. One storage cap covers all stored
-attachments of a data set (500 MB, 1 GB, 2 GB, 5 GB or none; default 1 GB),
-kept in `settings` as `fileCapMb` (0 means no limit). After an upload, while
-the stored total is over the cap, the oldest stored upload other than the new
-one is cleared: delete the object first, then set the row to `cleared` and
+Files have no expiry. One storage cap covers stored outbound box labels.
+The available limits are 500 MB, 1 GB (default), 2 GB, 5 GB or unlimited.
+Store the value in `settings` as `fileCapMb` (0 means unlimited). Historical
+attachments from retired modules stay outside the label list and automatic
+cleanup. After an upload, clear the oldest stored labels until the total fits,
+always keeping the new upload. Delete each object first, set its row to `cleared` and
 write a `system` `clear` audit entry with `reason: 'cap'` in one batch. Treat a
 missing object as already removed. Box labels keep pointing at a cleared file,
 so record details show **File cleared**. Lowering the cap previews the files
@@ -71,9 +82,11 @@ changed since. After each backup, backups beyond the cap are deleted oldest
 first, always keeping the newest. `npm run backup` takes one at once under
 the same cap.
 
-`GET /api/backups` lists the snapshots. `GET /api/backups/:name` gives admins
-the `.sqlite` file and a partner a JSON export of their own rows read from
-that snapshot (BKP-05). `POST /api/backups` backs up now (admins).
+`GET /api/backups` lists snapshots. Admins can use `POST /api/backups`
+to back up now. Only the super admin in their own account can use `GET`
+and `DELETE` on `/api/backups/:name` (BKP-05). Deletion records the
+snapshot time in settings so the scheduler does not repeat a backup even
+when the corresponding audit entry is later deleted.
 `GET /api/storage-settings` and `PATCH /api/storage-settings` read and save the
 three settings; a PATCH that would clear files or delete backups returns the
 counts and sizes without saving unless it carries `confirm: true`.

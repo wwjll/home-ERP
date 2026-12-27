@@ -2,8 +2,13 @@ import { post, patch, remove } from '../data/api-client';
 import { applyPreferences, T } from '../i18n/preferences';
 import { allowed } from '../shared/fields.js';
 import { shipmentSelection } from './boxEvents.js';
+import { confirmPayment } from '../modules/transactions/actions';
+import { changeSettlement } from '../modules/settlements/actions';
 import { confirmTyped } from './dialogs.js';
 import { current } from './inputs.js';
+import { auditAction } from '../modules/audit/selection';
+import { deleteDocuments } from './files.js';
+import { deleteBackups } from '../modules/files/selection';
 
 export function createButtons(ctx) {
   const { root, render, signIn, showLogin, signInState } = ctx;
@@ -29,16 +34,8 @@ export function createButtons(ctx) {
   }
 
   const buttons = {
-    // INV-08: the partner (or an admin acting as the partner) switches a stock line's settled marker from the expanded stock lines.
-    async 'toggle-settled'(element) {
-      const settled = !element.dataset.value;
-      await patch('/stock-lines/' + encodeURIComponent(element.dataset.id), { settled });
-      return settled ? T('已标为已结算。', 'Marked settled.') : T('已标为未结算。', 'Marked unsettled.');
-    },
-    async 'unlink-stock'(element) {
-      await remove('/records/' + encodeURIComponent(element.dataset.id) + '/stock/' + encodeURIComponent(element.dataset.line));
-      return T('已移除关联。', 'Stock unlinked.');
-    },
+    'settlement-action': changeSettlement,
+    'confirm-payment': confirmPayment,
     async 'delete-field'(element) {
       const name = element.dataset.name;
       const count = Number(element.dataset.count || 0);
@@ -118,9 +115,7 @@ export function createButtons(ctx) {
       return T(`已结束代 ${name} 操作。`, `You stopped acting as ${name}.`);
     },
     async 'delete-file'(element) {
-      const message = element.classList.contains('box-delete')
-        ? T('删除这张箱唛？删除后无法恢复。', 'Delete this label? This cannot be undone.')
-        : T('删除这个附件？', 'Delete this attachment?');
+      const message = T('删除这张箱唛？删除后无法恢复。', 'Delete this label? This cannot be undone.');
       if (!confirm(message)) return null;
       await remove('/files/' + element.dataset.id);
       return T('文件已删除。', 'File deleted.');
@@ -155,6 +150,10 @@ export function createButtons(ctx) {
       if (op === 'complete') return T(`已完成出库 ${selected}。`, `Shipped ${selected}.`);
       return T(`已转回计划 ${selected}。`, `Returned ${selected} to the plan.`);
     },
+    'download-audit': auditAction,
+    'delete-audit': auditAction,
+    'delete-document': deleteDocuments,
+    'delete-backup': deleteBackups,
     async 'take-backup'() {
       await post('/backups');
       return T('已完成备份。', 'Backup taken.');

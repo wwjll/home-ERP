@@ -54,6 +54,10 @@ function cardBar(boxes, selectable, controls = '') {
   return `<div class="bx-bar">${pencil}<span class="c3 t-sm">${esc(parts.join(' · '))}</span><span class="grow"></span>${controls}</div>`;
 }
 
+function planFields(record) {
+  return field(T('标题', 'Title'), 'title', 'required maxlength="120"', record.title) + notes(record.notes);
+}
+
 export function planSections(record, actor, products, productNames, files, labelRec, view) {
   const info = record.details;
   const { boxes, numbers } = view;
@@ -71,13 +75,13 @@ export function planSections(record, actor, products, productNames, files, label
     cells: (box) => partner ? [pill(box.status), boxActions(box)] : [pill(box.status)],
   }) : empty(T('暂无待分批的箱子。', 'No boxes awaiting assignment.'));
   const batchForm = partner && boxes.length ? card(T('安排实际送仓', 'Create shipment batch'), form('batch', inline(
-    field(T('送仓日期（选填）', 'Date (optional)'), 'date', 'type="date"') +
+    field(T('送仓日期（选填）', 'Ship date (optional)'), 'date', 'type="date"') +
     field(T('入库单号', 'Inbound number'), 'inboundNumber', 'maxlength="100"')) +
     `<p class="t-xs c3">${T('先在上面的表格里勾选要送的箱子。选入批次的箱子在完成或转回前不能修改或解除。', 'Select the boxes in the table above first. Boxes in a batch cannot be edited or released until they are completed or returned.')}</p>` +
     send(T('创建送仓批次', 'Create batch')), `data-id="${esc(record.id)}"`)) : '';
   const addBox = partner ? fold(T('添加一箱', 'Add box'), form('plan-box', `<div data-boxes>${orderBox(products, {}, false)}</div>${lineTemplate}` +
     send(T('添加并装箱', 'Add and box stock')), `data-id="${esc(record.id)}"`)) : '';
-  const editPlan = partner ? fold(T('编辑', 'Edit'), form('plan', field(T('标题', 'Title'), 'title', 'required maxlength="120"', record.title) + notes(record.notes) +
+  const editPlan = partner ? fold(T('编辑', 'Edit'), form('plan', planFields(record) +
     field(T('目的地（商业仓地址，选填）', 'Destination (commercial warehouse, optional)'), 'destination', 'maxlength="200"', info.destination) +
     send(T('保存', 'Save')), `data-id="${esc(record.id)}"`), 'sliders') : '';
 
@@ -160,9 +164,10 @@ export function batchSection(record, actor, productNames, files, labelRec, view)
   const summary = `<span class="t-sm c3">${esc(counts)}</span>`;
   const head = `<div class="toolbar">${cards ? summary : ''}${boxViewSwitch()}</div>`;
   const main = boxes.length ? tableFor(boxes, cards ? '' : summary) : stack((cards ? '' : summary) + empty(T('该批次没有已送仓的箱子。', 'No boxes shipped in this batch.')));
-  // OUT-08 and CF-10: the partner, or an admin acting as one, edits the ship date and inbound number.
-  const edit = admin(actor) ? '' : fold(T('编辑', 'Edit'), form('batch-edit', inline(
-    field(T('送仓日期（选填）', 'Date (optional)'), 'date', 'type="date"', batch.date ?? '') +
+  // History shares the plan title and notes. Date and inbound number belong to this batch.
+  const sharedFields = batch.state === 'completed' ? planFields(record) : '';
+  const edit = admin(actor) ? '' : fold(T('编辑', 'Edit'), form('batch-edit', sharedFields + inline(
+    field(T('送仓日期（选填）', 'Ship date (optional)'), 'date', 'type="date"', batch.date ?? '') +
     field(T('入库单号', 'Inbound number'), 'inboundNumber', 'maxlength="100"', batch.inboundNumber ?? '')) +
     send(T('保存', 'Save')), `data-id="${esc(record.id)}" data-batch="${esc(batch.id)}"`), 'sliders');
   return edit + card(title, main, head) +

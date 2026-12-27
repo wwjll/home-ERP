@@ -30,7 +30,7 @@ Status: **local application baseline**. The API and browser app are npm workspac
   `docs/ui/style.md`, visual references in `docs/ui/references/`; super admin
   rights: `docs/business/super-admin.md`, accepted)
 - Decision history: `docs/history/`. ADRs in `docs/history/adr/` (ADR-0001
-  hosting to ADR-0015 online entry points, all accepted); business decisions in
+  hosting to ADR-0017 partner cash ledger, all accepted); business decisions in
   `docs/history/decisions.md`
 - The PRD is the source of truth for screens and lifecycles. The UI
   prototype `prototypes/ui-v01` was deleted on 2026-12-21.
@@ -38,13 +38,16 @@ Status: **local application baseline**. The API and browser app are npm workspac
 - The only persistent business database is `.data/home-erp.sqlite` (ADR-0014).
   Keep private uploads in `.file/attachments/real/` and snapshots in
   `.file/db_cp/`. There are no JSON seed files or database reset controls.
-  Use temporary test databases. Never run write tests on the working database.
+  Keep reusable manual preview data in the ignored `.date-test/` directory.
+  Automated tests use their own temporary databases. Never run write tests on the working database.
 
 ## Code layout
 
 - API routes: `online/be/src/operations.ts` mounts one route file per domain
   from `online/be/src/operations/` (`people`, `warehouses`, `products`,
-  `stock`, `records`, `audit`). Helpers used by several domains, such as
+  `stock`, `settlements`, `records`, `audit`). `app.ts` mounts `operations/transactions.ts`
+  with the private file store. `operations/cash.ts` shares pricing, posting and
+  balance queries with settlements. Helpers used by several domains, such as
   record access, import dates and stock line splitting, live in
   `operations/shared.ts`. The original `apps/` tree is available in Git
   history at `71f36f6`. Use only the online workspaces (ADR-0015).
@@ -110,7 +113,9 @@ Status: **local application baseline**. The API and browser app are npm workspac
 - Start Vite with `npm run dev:fe` in a second terminal. The local API root
   redirects to port 5174 at `/online/`. Vite proxies `/api` to
   `VITE_API_TARGET`, defaulting to `http://127.0.0.1:3000`.
-- Use `npm test` for isolated backend tests. Manual write tests need an explicit temporary `DATA_DIR`, a separate port and disabled SMTP.
+- Use `npm test` for isolated backend tests. Run the local preview with
+  `npm run start:preview` and `npm run dev:fe:preview` in separate terminals.
+  These use `.date-test/`, API port 3100, Vite port 5175 and disabled SMTP.
 - Build rules reserve `dist/be` and `dist/fe` under the repository root. Runtime data stays outside
   `dist` and is never overwritten by deployment.
 - Verify API and browser source: `npm run check`.

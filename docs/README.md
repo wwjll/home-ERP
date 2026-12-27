@@ -58,7 +58,7 @@ Folder names carry no number prefixes.
 | `01-requirements/prd.md`: OUT-06, OUT-09 | `business/outbound-boxes.md` (done) |
 | `01-requirements/prd.md`: OUT-08, CF-10 | `business/outbound-batches.md` (done) |
 | `01-requirements/prd.md`: OUT-10, LCK-03 | `business/outbound-orders.md` (done) |
-| `01-requirements/prd.md`: TSK; REQ | `business/tasks.md`, `business/requests.md` (done) |
+| `01-requirements/prd.md`: TSK; REQ | `business/withdrawn.md` (retired 2026-12-23) |
 | `01-requirements/prd.md`: MSG | `business/messages.md` (done) |
 | `01-requirements/prd.md`: FILE, DOC | `business/files.md` (done) |
 | `01-requirements/prd.md`: OFF | `business/offline.md` (done; OFF-02 to OFF-07 not built, see `TODO.md`) |

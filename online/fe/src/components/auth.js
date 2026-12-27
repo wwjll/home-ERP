@@ -29,7 +29,7 @@ export function login(message, { emailCode = false, mode = 'password', identifie
   if (!byCode) {
     const fields = field(T('用户名', 'Username'), 'username', 'required autocomplete="username" autocapitalize="none"') +
       field(T('密码', 'Password'), 'password', 'type="password" required autocomplete="current-password"');
-    return loginFrame(T('登录 Home-ERP', 'Sign in to Home-ERP'), T('家庭仓网络的库存、工单与任务', 'Stock, orders and tasks for home warehouses'),
+    return loginFrame(T('登录 Home-ERP', 'Sign in to Home-ERP'), T('家庭仓网络的库存与工单', 'Stock and outbound orders for home warehouses'),
       tabs + error + form('login', fields + submitBlock(T('登录', 'Sign in')) + (emailCode ? altLink('reset', T('忘记密码？', 'Forgot password?')) : '')));
   }
   const sendLabel = wait ? T(`重新发送（${wait} 秒）`, `Resend (${wait}s)`) : T('发送验证码', 'Send code');
@@ -76,12 +76,12 @@ export function actFloat(actor, active, view, partners, notice) {
     // Shown once, right after switching to the partner (notice.acting).
     const pop = notice?.acting ? `<div class="act-pop" role="alertdialog" aria-labelledby="act-pop-title">
       <div class="act-pop-head">${avatar(actor.alias, 'sm')}<b id="act-pop-title" class="grow ell">${T(`已切换为 ${actor.alias}`, `Now acting as ${actor.alias}`)}</b></div>
-      <p class="t-sm">${T(`你现在看到的是 ${actor.alias} 的页面和权限，所有改动都会记录为你代其操作。点右下角圆形按钮可返回你的账户。`,
-        `You now see ${actor.alias}'s pages and rights. Every change is recorded as made on their behalf. Use the round button to return to your account.`)}</p>
+      <p class="t-sm">${T(`你现在看到的是 ${actor.alias} 的页面和权限，所有改动都会记录为你代其操作。按 Esc 或点右下角圆形按钮可返回你的账户。`,
+        `You now see ${actor.alias}'s pages and rights. Every change is recorded as made on their behalf. Press Esc or use the round button to return to your account.`)}</p>
       <div class="form-foot"><button class="btn sm primary" type="button" data-action="act-pop-close">${T('知道了', 'Got it')}</button></div></div>` : '';
     return pop + `<details class="act-float acting"><summary ${round('', status, esc([...actor.alias.trim()][0]?.toUpperCase() || '?'))}</summary>
       <div class="act-menu" role="menu"><span class="act-status" role="status">${ic('user', 15)}<span class="ell">${T('正在代', 'Acting as')} <b>${esc(actor.alias)}</b>${T(' 操作', '')}</span></span>
-      <button class="mm-item" role="menuitem" type="button" data-action="act-stop">${ic('logout', 15)}${T('返回我的账户', 'Return to my account')}</button></div></details>`;
+      <button class="mm-item" role="menuitem" type="button" data-action="act-stop" aria-keyshortcuts="Escape">${ic('logout', 15)}${T('返回我的账户', 'Return to my account')}</button></div></details>`;
   }
   if (!partners || !actingPage(active)) return '';
   const choices = view.partnerId ? partners.filter((partner) => partner.id === view.partnerId) : partners;
@@ -89,11 +89,12 @@ export function actFloat(actor, active, view, partners, notice) {
   // A page can explain why acting is needed (view.actHint) in a bubble beside the button until the admin closes it for this session.
   const hint = view.actHint && !sessionStorage.getItem('act-hint-off') ? `<div class="act-hint" role="note"><span class="act-hint-icon">${ic('info', 15)}</span>
     <span class="grow">${esc(view.actHint)}</span><button class="act-hint-close" type="button" data-action="act-hint-close" aria-label="${T('关闭提示', 'Dismiss tip')}">${ic('x', 14)}</button></div>` : '';
+  const actingIcon = ic(active === 'statistics' ? 'users' : 'pencil', 20);
   const target = (partner) => `type="button" data-action="act-as" data-stay data-id="${esc(partner.id)}" data-name="${esc(partner.alias)}"`;
   if (choices.length === 1) {
-    return `<div class="act-float"><button ${target(choices[0])} ${round('', T(`代为操作 · ${choices[0].alias}`, `Act as a partner · ${choices[0].alias}`), ic('pencil', 20))}</button></div>${hint}`;
+    return `<div class="act-float"><button ${target(choices[0])} ${round('', T(`代为操作 · ${choices[0].alias}`, `Act as a partner · ${choices[0].alias}`), actingIcon)}</button></div>${hint}`;
   }
   const items = choices.map((partner) => `<button class="mm-item" role="menuitem" ${target(partner)}>${avatar(partner.alias)}<span class="grow ell">${esc(partner.alias)}</span>
     <span class="t-xs c3 ell">${partner.warehouses.map((home) => esc(home.name)).join(' · ')}</span></button>`).join('');
-  return `<details class="act-float"><summary ${round('', T('代为操作', 'Act as a partner'), ic('pencil', 20))}</summary><div class="act-menu" role="menu">${items}</div></details>${hint}`;
+  return `<details class="act-float"><summary ${round('', T('代为操作', 'Act as a partner'), actingIcon)}</summary><div class="act-menu" role="menu">${items}</div></details>${hint}`;
 }

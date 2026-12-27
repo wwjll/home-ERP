@@ -1,0 +1,31 @@
+.opening-page, .opening-form, .opening-links { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.opening-page { color: var(--text); overflow-wrap: anywhere; }
+.opening-page > .toolbar > select { width: min(100%, 280px); }
+.opening-page > .toolbar { gap: 12px; }
+.opening-columns { display: grid; gap: 16px; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: start; }
+.opening-columns .cash-block { gap: 16px; }
+.opening-links { gap: 12px; }
+.opening-links h3 { font-size: var(--fs-14); font-weight: var(--w-strong); }
+.opening-links h3 span { font-weight: var(--w-normal); margin-left: 4px; }
+.opening-tags { max-height: 115px; overflow-y: auto; padding: 2px; }
+.opening-tags .btn { color: var(--accent-text); background: var(--accent-soft); }
+.opening-filters { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.opening-table { overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-card); }
+.opening-table .tbl { table-layout: fixed; width: 100%; min-width: 0; }
+.opening-table .tbl :is(th, td) { padding: 8px; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.opening-table .tbl th:first-child { width: 42px; }
+.opening-table .tbl :is(th, td):first-child { text-align: center; }
+.opening-table .tbl td:last-child { color: var(--text-2); }
+.opening-table .tbl tr[data-checked] { background: var(--accent-soft); }
+.opening-table [type=checkbox] { accent-color: var(--accent); height: 16px; width: 16px; cursor: pointer; vertical-align: middle; }
+.opening-table > .toolbar { padding: 8px 12px; border-top: 1px solid var(--line); }
+@container (max-width: 750px) {
+  .opening-columns { grid-template-columns: minmax(0, 1fr); }
+  .opening-form .btn.primary { width: 100%; }
+}
+@container (max-width: 370px) {
+  .opening-filters { grid-template-columns: minmax(0, 1fr); }
+}
+.opening-amounts { display: grid; gap: 8px; font-variant-numeric: tabular-nums; }
+.opening-net { border-top: 1px solid var(--line); padding-top: 12px; font-size: var(--fs-13); }
+.opening-net :is(output, b) { color: var(--accent-text); font-weight: var(--w-strong); font-size: var(--fs-15); }

@@ -1,0 +1,1 @@
+ALTER TABLE `stock_lines` RENAME COLUMN "due_date" TO "ship_date";

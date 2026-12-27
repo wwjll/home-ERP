@@ -279,7 +279,7 @@ test('per-box shipment, return, reassignment, and confirmed unpacking preserve s
   await inventory(15, 5, 10);
   await other('GET', '/records/' + id, undefined, 404);
   await other('POST', path + '/boxes', box(1), 404);
-  await partner('POST', '/records/' + id + '/actions', { action: 'submit' }, 409);
+  await partner('POST', '/records/' + id + '/actions', { action: 'submit' }, 404);
   await partner('PATCH', '/records/' + id, request, 404);
   await owner('POST', path + '/batches', { boxIds: [a, b] }, 403);
   await admin('POST', path + '/batches', { boxIds: [a, a] }, 400);
@@ -317,6 +317,11 @@ test('per-box shipment, return, reassignment, and confirmed unpacking preserve s
   const shipped = await partner('GET', '/stock-lines?view=shipped');
   assert.deepEqual(shipped.map(x => [x.notes, x.quantity, x.settled]),
     [['old', 2, true], ['new', 4, false], ['', 2, false]]);
+  const shipmentRows = async () => (await owner('GET', '/database?table=stock_shipped')).rows;
+  const rows = await shipmentRows();
+  assert.deepEqual(rows.map(line => line.stock_line_id).sort(), shipped.map(line => line.id).sort());
+  assert.ok(rows.every(line => line.record_id === id && line.ship_date === null));
+  await admin('GET', '/database?table=stock_shipped', undefined, 403);
   await partner('POST', action(first, b), { action: 'complete' }, 409);
   await admin('POST', action(first, a), { action: 'return' }, 403);
   await partner('POST', action(first, a), { action: 'return' });
@@ -329,7 +334,9 @@ test('per-box shipment, return, reassignment, and confirmed unpacking preserve s
   await owner('POST', action(first, b), { action: 'return', confirmed: true }, 403);
   await partner('POST', action(first, b), { action: 'return' }, 400);
   await inventory(9, 5, 4);
+  assert.deepEqual(await shipmentRows(), rows);
   await partner('POST', action(first, b), { action: 'return', confirmed: true });
+  assert.deepEqual(await shipmentRows(), []);
   await inventory(15, 5, 10);
   batch = (await read()).batches[0];
   assert.deepEqual([batch.state, batch.completed, batch.returned], ['completed', 0, 2]);
@@ -381,25 +388,22 @@ test('plan edits reserve only the difference and failed or concurrent writes can
   assert.ok(rows.length && rows.every(row => row.warehouseId === warehouseId));
 });
 
-test('historical orders migrate to completed batches with exact stock, task links and deadlines', async t => {
+test('historical orders migrate to completed batches with exact stock and ship dates', async t => {
   const { db, partner, owner, admin, people, inventory } = await fixture(t);
-  const id = randomUUID(), original = randomUUID(), task = randomUUID();
+  const id = randomUUID(), original = randomUUID();
   const input = { ...plan(box(3)), kind: 'outboundOrder' };
-  for (const user of [partner, admin, owner]) await user('POST', '/records', input, 400);
+  for (const user of [partner, admin, owner]) await user('POST', '/records', input, 404);
   const order = {
     id, kind: 'outboundOrder', warehouseId, ownerId: people.partner, title: 'A（2026/11/26 送仓）', notes: 'old',
     state: 'completed', createdAt: 1, updatedAt: 2, imported: true,
     details: { destination: 'YYZ4', items: box(6).items, inboundNumber: 'IB-9',
       boxes: [{ ...box(2), label: 'label.pdf', sizeCm: '10×10×10', weightKg: 2 }, box(4)] },
   };
-  await db.insert(records).values([order, {
-    id: task, kind: 'task', warehouseId, ownerId: people.partner, title: 'Settle', notes: '',
-    state: 'assigned', createdAt: 1, updatedAt: 2, details: { rewardCents: 0, currency: 'CAD', stockLineIds: [original] },
-  }]);
+  await db.insert(records).values(order);
   const shipped = { warehouseId, productId, status: 'shipped', recordId: id, notes: 'untouched' };
   await db.insert(stockLines).values([
-    { ...shipped, id: original, quantity: 5, createdAt: 1, dueDate: 2000 },
-    { ...shipped, id: randomUUID(), quantity: 1, createdAt: 2, dueDate: 1000, settled: true },
+    { ...shipped, id: original, quantity: 5, createdAt: 1, shipDate: 2000 },
+    { ...shipped, id: randomUUID(), quantity: 1, createdAt: 2, shipDate: 1000, settled: true },
   ]);
   await migrateCompletedOrders(db);
   const read = () => partner('GET', '/records/' + id);
@@ -410,23 +414,26 @@ test('historical orders migrate to completed batches with exact stock, task link
   assert.equal(row.details.inboundNumber, undefined);
   const [batch] = row.details.batches;
   assert.deepEqual([batch.state, batch.date, batch.inboundNumber, batch.completed], ['completed', '2026-11-26', 'IB-9', 2]);
-  assert.deepEqual(batch.dueDates, [1000, 2000]);
-  assert.deepEqual(row.details.dueDates, []);
+  assert.equal(batch.shipDates, undefined);
+  assert.deepEqual(row.details.shipDates, []);
   assert.equal(batch.boxes[0].label, 'label.pdf');
   assert.equal(batch.boxes[0].stockLineIds, undefined);
   assert.deepEqual((await partner('GET', '/records?kind=outboundOrder'))[0].details, row.details);
-  const linked = (await partner('GET', '/records/' + task)).stock;
+  const linked = (await partner('GET', '/stock-lines?view=shipped')).filter(line => line.recordId === id && line.shipDate === 2000);
   assert.equal(linked.length, 2);
   assert.equal(linked.reduce((n, line) => n + line.quantity, 0), 5);
-  assert.ok(linked.every(line => line.dueDate === 2000 && line.notes === 'untouched' && !line.settled));
+  assert.ok(linked.every(line => line.notes === 'untouched' && !line.settled));
+  const viewer = await owner('GET', '/database?table=stock_lines');
+  assert.ok(viewer.columns.includes('ship_date'));
+  for (const line of linked) assert.equal(viewer.rows.find(row => row.id === line.id).ship_date, 2000);
   await inventory(15, 15, 0);
   const path = '/records/' + id;
   for (const user of [partner, admin, owner]) {
     await user('PATCH', path, input, 404);
-    for (const action of ['complete', 'recall']) await user('POST', path + '/actions', { action }, 400);
-    for (const action of ['submit', 'cancel']) await user('POST', path + '/actions', { action, reason: 'x' }, 409);
-    assert.deepEqual((await user('GET', path)).actions, []);
-    assert.deepEqual((await user('GET', path)).history, []);
+    for (const action of ['complete', 'recall', 'submit', 'cancel']) await user('POST', path + '/actions', { action }, 404);
+    const detail = await user('GET', path);
+    assert.equal(detail.actions, undefined);
+    assert.equal(detail.history, undefined);
   }
   for (const user of [partner, admin]) await user('GET', '/audit', undefined, 403);
   const changes = (await owner('GET', '/audit')).filter(e => e.recordId === id && e.action === 'migrateShipment');
@@ -441,7 +448,7 @@ test('historical orders migrate to completed batches with exact stock, task link
   await partner('POST', action, selection, 409);
   await inventory(17, 15, 2);
   const after = await read();
-  assert.deepEqual(after.details.dueDates, [2000]);
+  assert.deepEqual(after.details.shipDates, [2000]);
   assert.deepEqual(after.details.batches[0].boxes.map(b => b.status), ['returned', 'completed']);
   await partner('POST', action, { ...selection, action: 'restore', from: 'returned', updatedAt: after.updatedAt });
   await inventory(17, 15, 2);
@@ -498,30 +505,51 @@ test('products are added and edited by the partner or an admin acting as one', a
   assert.deepEqual((await partner('GET', '/products')).map(row => row.code).filter(code => code.startsWith('CAT')), ['CAT-2', 'CAT-3']);
 });
 
-test('reimbursements take one image, both admin roles can read it, other partners cannot', async t => {
+test('CAT-01: product categories pair both labels and preserve custom names across catalog and stock', async t => {
+  const { partner } = await fixture(t);
+  const { id } = await partner('POST', '/products', { code: 'demo', categoryZh: '呼吸机' }, 201);
+  const labels = async (path, key) => {
+    const row = (await partner('GET', path)).find(row => (row.productId ?? row.id) === key);
+    return [row.category, row.categoryZh];
+  };
+  assert.deepEqual(await labels('/products', id), ['Machine', '呼吸机']);
+  const edit = (fields, status = 200) => partner('PATCH', '/products/' + productId, { code: 'F5', ...fields }, status);
+  await edit({ category: 'mask', categoryZh: '面罩' });
+  for (const path of ['/products', '/inventory', '/stock-lines']) {
+    assert.deepEqual(await labels(path, productId), ['Mask', '氧气面罩']);
+  }
+  await edit({ category: 'Machine', categoryZh: '氧气面罩' }, 400);
+  await edit({ categoryZh: '收纳袋' }, 400);
+  assert.deepEqual(await labels('/products', productId), ['Mask', '氧气面罩']);
+  await edit({ category: ' Travel case ', categoryZh: ' 收纳袋 ' });
+  assert.deepEqual(await labels('/products', productId), ['Travel case', '收纳袋']);
+  await edit({ category: 'Battery' });
+  assert.deepEqual(await labels('/products', productId), ['Battery', '电池']);
+  await edit({ category: '', categoryZh: '' });
+  assert.deepEqual(await labels('/products', productId), ['', '']);
+});
+
+test('FILE-01: only box labels are accepted and downloads are scoped to the order warehouse', async t => {
   const { partner, admin, owner, other } = await fixture(t);
-  const { id } = await partner('POST', '/records', {
-    kind: 'request', title: 'Postage', date: '2026-12-11', category: 'reimbursement', amountCents: 100, currency: 'CAD',
-  }, 201);
+  const { id } = await partner('POST', '/shipping-plans', plan(box(1)), 201);
+  const [entry] = (await partner('GET', '/records/' + id)).details.boxes;
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
   function upload(category, expected, bytes = png) {
     const form = new FormData();
     form.set('rec', id);
-    form.set('entity', 'request');
+    form.set('entity', 'outboundOrder');
+    form.set('box', entry.id);
     form.set('category', category);
     form.set('file', new File([bytes], 'receipt.png'));
     return partner('POST', '/files', form, expected);
   }
-  await upload('label', 400);
-  await upload('evidence', 400, Buffer.from('%PDF-'));
-  const file = await upload('evidence', 201);
-  await upload('evidence', 409);
+  await upload('evidence', 400);
+  const file = await upload('label', 201);
   const path = '/files/' + file.id;
   for (const user of [admin, owner]) assert.deepEqual(await user('GET', path), new Uint8Array(png));
   await other('GET', path, undefined, 404);
-  for (const user of [admin, partner]) assert.deepEqual((await user('GET', '/records/' + id)).history, []);
   await partner('DELETE', path);
-  await upload('evidence', 201);
+  await upload('label', 201);
 });
 
 test('box sizes are empty or three positive numbers stored as L×W×H', async t => {
@@ -537,4 +565,101 @@ test('box sizes are empty or three positive numbers stored as L×W×H', async t 
   await partner('PUT', '/shipping-plans/' + id + '/boxes/' + first.id, { ...box(1), sizeCm: '45×40' }, 400);
   await partner('PUT', '/shipping-plans/' + id + '/boxes/' + first.id, { ...box(1), sizeCm: '50X40X35' });
   assert.equal((await read())[0].sizeCm, '50×40×35');
+});
+
+test('OUT-10: only unassigned stock dates appear in Plan and missing batch dates stay empty', async t => {
+  const { db, partner } = await fixture(t);
+  const date = Date.UTC(2026, 10, 26, 12);
+  await db.update(stockLines).set({ shipDate: date });
+  const { id } = await partner('POST', '/shipping-plans', plan(box(2), box(4)), 201);
+  const read = async () => (await partner('GET', '/records/' + id)).details;
+  const before = await read();
+  assert.deepEqual(before.shipDates, [date]);
+  const [a, b] = before.boxes;
+  const path = '/shipping-plans/' + id + '/batches';
+  const first = await partner('POST', path, { boxIds: [a.id] }, 201);
+  assert.deepEqual((await read()).shipDates, [date]);
+  await partner('POST', path, { boxIds: [b.id], date: '2026-12-18' }, 201);
+  const detail = await read();
+  assert.deepEqual(detail.shipDates, []);
+  assert.deepEqual(detail.batches.map(batch => batch.date), [undefined, '2026-12-18']);
+  assert.ok(detail.batches.every(batch => !('shipDates' in batch) && !('dueDates' in batch)));
+  await partner('POST', path + '/' + first.id + '/boxes/' + a.id + '/actions', { action: 'return' });
+  assert.deepEqual((await read()).shipDates, [date]);
+});
+
+test('OUT-08: History saves shared title and notes and only this batch’s fields in one audit event', async t => {
+  const { db, partner, other, admin, owner, people } = await fixture(t);
+  const { id } = await partner('POST', '/shipping-plans', plan(box(2), box(1)), 201);
+  const read = () => partner('GET', '/records/' + id);
+  const [a, b] = (await read()).details.boxes;
+  const batches = '/shipping-plans/' + id + '/batches';
+  const { id: batchId } = await partner('POST', batches, { boxIds: [a.id], date: '2026-11-26', inboundNumber: 'A' }, 201);
+  await partner('POST', batches, { boxIds: [b.id], inboundNumber: 'B' }, 201);
+  const path = batches + '/' + batchId;
+  const edit = { title: 'Shared', notes: 'Keep cool', date: '2026-12-18', inboundNumber: 'A2' };
+  await partner('PATCH', path, edit, 409);
+  await partner('POST', path + '/complete', { boxIds: [a.id], confirmed: true });
+  const before = await read();
+  const stock = await db.select().from(stockLines);
+  await other('PATCH', path, edit, 404);
+  await admin('PATCH', path, edit, 403);
+  await owner('PATCH', path, edit, 403);
+  for (const bad of [{ title: '  ' }, { title: 'x'.repeat(121) }, { notes: 'x'.repeat(4001) },
+    { date: '2026-02-31' }, { destination: 'Other' }]) {
+    await partner('PATCH', path, { ...edit, ...bad }, 400);
+  }
+  assert.deepEqual(await read(), before);
+  await partner('PATCH', path, edit);
+  const [row] = await partner('GET', '/records?kind=outboundOrder');
+  assert.deepEqual([row.title, row.notes, row.details.destination], ['Shared', 'Keep cool', 'YYZ4']);
+  const [first, second] = row.details.batches;
+  assert.equal(first.state, 'completed');
+  assert.deepEqual(first, { ...before.details.batches[0], date: edit.date, inboundNumber: edit.inboundNumber });
+  assert.deepEqual(second, before.details.batches[1]);
+  const events = (await owner('GET', '/audit')).filter(e => e.recordId === id && e.action === 'editBatch');
+  assert.equal(events.length, 1);
+  assert.equal(events[0].payload.batchId, batchId);
+  assert.deepEqual(events[0].payload.changes, {
+    title: { from: 'December', to: 'Shared' }, notes: { from: 'Keep dry', to: 'Keep cool' },
+    date: { from: '2026-11-26', to: edit.date }, inboundNumber: { from: 'A', to: 'A2' },
+  });
+  await admin('POST', '/auth/act-as', { userId: people.partner });
+  await admin('PATCH', path, { notes: '', date: '' });
+  const after = await read();
+  assert.equal(after.title, 'Shared');
+  assert.equal(after.notes, '');
+  assert.equal(after.details.batches[0].date, undefined);
+  assert.equal(after.details.batches[0].inboundNumber, 'A2');
+  assert.deepEqual(await db.select().from(stockLines), stock);
+});
+
+test('FIN-03: splitting shipped products keeps both fragments in one box through return and release', async t => {
+  const { admin, partner, owner, inventory } = await fixture(t);
+  const contents = { items: [...box(9).items, ...box(3, secondProduct).items] };
+  const { id } = await partner('POST', '/shipping-plans', plan(contents), 201);
+  const path = '/shipping-plans/' + id;
+  const boxId = (await partner('GET', '/records/' + id)).details.boxes[0].id;
+  const batch = await partner('POST', path + '/batches', { boxIds: [boxId] }, 201);
+  const action = path + '/batches/' + batch.id + '/boxes/' + boxId + '/actions';
+  await partner('POST', action, { action: 'complete' });
+  const read = async () => (await partner('GET', '/settlements?warehouseId=' + warehouseId)).rows;
+  const items = (await read()).map(({ productId, shipped, available, settled, availableRemaining, shippedRemaining }) =>
+    ({ productId, shipped, available, settled, quantity: 2, availableQuantity: 0, shippedQuantity: 2,
+      availableRemaining, shippedRemaining }));
+  const sheet = await partner('POST', '/settlements', { warehouseId, confirmed: true, items }, 201);
+  await admin('POST', '/settlements/' + sheet.id + '/complete', { confirmed: true, revision: 1 });
+  assert.deepEqual((await read()).map(row => row.settled), [7, 2]);
+  const shipped = (await owner('GET', '/database?table=stock_shipped')).rows;
+  assert.equal(shipped.length, 5);
+  assert.equal(shipped.filter(row => row.settled).reduce((n, row) => n + row.quantity, 0), 9);
+  await partner('POST', action, { action: 'return', confirmed: true });
+  assert.deepEqual((await read()).map(row => row.settled), [0, 0]);
+  await inventory(15, 6, 9);
+  assert.equal((await owner('GET', '/database?table=stock_shipped')).total, 0);
+  await partner('POST', path + '/boxes/' + boxId + '/release', { confirmed: true });
+  await inventory(15, 15, 0);
+  assert.deepEqual((await read()).map(row => row.settled), [7, 2]);
+  await admin('POST', '/settlements/' + sheet.id + '/reverse', { confirmed: true, revision: 2 });
+  assert.deepEqual((await read()).map(row => row.settled), [5, 0]);
 });

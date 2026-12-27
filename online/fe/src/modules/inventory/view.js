@@ -1,7 +1,8 @@
 import { api } from '../../data/api-client';
+import { lineFields, mountLineEditors } from './lineEditor';
 import { ic } from '../../shared/icons.js';
 import { T } from '../../i18n/preferences';
-import { admin, categoryChoices, categoryKey, checkbox, choose, date, editButton, editDialog, esc, field, filterValues, fold, form, importField, inline, label, notes, page, pageName, pill, product, productCell, quantity, send, stack, table, warehouse, yesNo } from '../../shared/fields.js';
+import { admin, categoryChoices, categoryKey, choose, date, editButton, editDialog, esc, field, filterValues, fold, form, importField, inline, label, notes, page, pageName, pill, product, productCell, quantity, send, stack, table, warehouse, yesNo } from '../../shared/fields.js';
 
 // INV-09: one row per product; the status selector keeps products with units in that status. Disposed is not in stock but stays listed (INV-10).
 const statusChoices = () => [['active', T('在库（全部）', 'In stock (all)')], ...['pending', 'available', 'boxed', 'disposed'].map((status) => [status, label(status)])];
@@ -61,7 +62,7 @@ export async function inventory(actor, raw = '') {
     ['label', T('更换标签', 'Replace labels')], ['package', T('包装', 'Package')]];
   const checks = steps.map(([key, name]) => `<label class="checkline"><input type="checkbox" name="steps" value="${key}"> ${esc(name)}</label>`).join('');
   const pendingLines = warehouseLines.filter((row) => row.status === 'pending');
-  const lineOptions = pendingLines.map((row) => `<option value="${esc(row.id)}" data-qty="${row.quantity}">${esc([...(everywhere ? [warehouseName(row.warehouseId)] : []), row.code,
+  const lineOptions = pendingLines.map((row) => `<option value="${esc(row.id)}" data-qty="${row.quantity}" data-settled="${row.settled}" data-offset="${row.offsetAvailable ?? 0}">${esc([...(everywhere ? [warehouseName(row.warehouseId)] : []), row.code,
     T(`待处理 ${row.quantity}`, `${row.quantity} pending`), date(row.createdAt), ...(row.notes ? [row.notes.slice(0, 30)] : [])].join(' · '))}</option>`).join('');
   const lineSelect = `<label class="field grow"><span class="lbl">${T('库存明细', 'Stock line')}</span><select class="input" name="stockLineId" required>${lineOptions}</select></label>`;
   const firstQuantity = pendingLines[0]?.quantity ?? 1;
@@ -80,34 +81,10 @@ export async function inventory(actor, raw = '') {
     ${choose(T('状态', 'Status'), 'status', statusChoices(), status, false)}</div>`;
 
   const orderLink = (row) => row.recordId && row.status === 'boxed' ? ` <a class="inv-order-link" href="#orders/${esc(row.recordId)}">${esc(row.record || T('工单', 'Order'))}</a>` : '';
-  const batchStatus = (row) => row.status === 'disposed'
-    ? `<label class="checkline restore-check"><input type="checkbox" name="restore" value="1"> ${T(`整批恢复为可用（${row.quantity} 件）`, `Restore all to available (${row.quantity})`)}</label>`
-    : `<label class="checkline dispose-check"><input type="checkbox" name="dispose" value="1"> ${T(`整批报废（${row.quantity} 件）`, `Dispose all (${row.quantity})`)}</label>`;
-  const batchFields = (row, unitEditable) => {
-    const checks = checkbox('settled', T('已结算', 'Settled'), row.settled) + (unitEditable ? batchStatus(row) : '');
-    return (checks ? `<div class="checks">${checks}</div>` : '') + notes(row.notes);
-  };
-  const unitHint = (row) => row.status === 'disposed'
-    ? T('取消勾选「报废」的件会恢复为可用；只恢复一部分时，恢复的件拆成新的库存明细。', 'Unticked units are restored to available; restoring only some splits them into a new stock line.')
-    : T('和整批不同的件会拆成新的库存明细；报废的件不再计入在库。', 'Units that differ from the line split into new stock lines; disposed units leave stock.');
-  // INV-10: pending, available and disposed lines edit as a batch or unit by unit; the unit rows are built when the tab opens (app.js).
-  const lineFields = (row) => {
-    const head = `<p class="c3 t-sm">${esc([row.code, label(row.status), T(`数量 ${row.quantity}`, `Quantity ${row.quantity}`)].join(' · '))}</p>`;
-    if (!['pending', 'available', 'disposed'].includes(row.status)) return head + batchFields(row, false);
-    return head + `<input type="hidden" name="mode" value="batch">
-      <div class="seg line-mode"><button type="button" class="on" data-action="line-mode" data-mode="batch">${T('整批', 'Batch')}</button>
-      <button type="button" data-action="line-mode" data-mode="units">${T('逐件', 'Unit by unit')}</button></div>
-      <div class="stack" data-mode-panel="batch">${batchFields(row, true)}</div>
-      <div data-mode-panel="units" hidden><div class="unit-list" data-units data-quantity="${row.quantity}"
-        data-disposed="${row.status === 'disposed' ? 1 : ''}" data-notes="${esc(row.notes ?? '')}"></div>
-      <p class="c3 t-xs">${unitHint(row)}</p></div>`;
-  };
   // INV-09: a product row expands in place to its stock lines; editing a line opens one dialog.
   const productLines = (row) => warehouseLines.filter((line) => line.productId === row.productId);
-  // INV-08: the partner edits stock lines and switches settled by clicking its value; admins act as the partner (2026-12-20).
   const editLines = !admin(actor);
-  const settledCell = (line) => editLines ? `<button type="button" class="yn-btn" data-action="toggle-settled" data-id="${esc(line.id)}" data-value="${line.settled ? 1 : ''}"
-    aria-pressed="${line.settled}" title="${line.settled ? T('点击标为未结算', 'Click to mark unsettled') : T('点击标为已结算', 'Click to mark settled')}">${yesNo(line.settled)}</button>` : yesNo(line.settled);
+  const settledCell = (line) => yesNo(line.settled);
   const lineCols = (row) => {
     const countLabel = T(`${productLines(row).length} 条`, `${productLines(row).length} ${productLines(row).length === 1 ? 'line' : 'lines'}`);
     return [...(everywhere ? [`${T('仓库', 'Warehouse')} · ${countLabel}`] : [`${T('状态', 'Status')} · ${countLabel}`]), ...(everywhere ? [T('状态', 'Status')] : []), T('数量', 'Quantity'), T('已结算', 'Settled'), T('备注', 'Notes'), T('入库日期', 'Received'), ''];
@@ -138,5 +115,5 @@ export async function inventory(actor, raw = '') {
   const emptyText = selected ? T('没有符合条件的库存。', 'No stock matches.') : T('请先选择仓库。', 'Select a warehouse first.');
   const actHint = admin(actor) ? T('收货、处理和编辑库存需要代合作伙伴操作，点这里开始。', 'Receiving, processing and editing stock needs partner rights. Start here.') : '';
   return page(pageName('inventory'), stack(receive + processStock + filters + table(cols, rows, emptyText, disposedView ? [1, 2, 3, 4, 5] : [1, 2, 3, 4], totals) + editDialogs),
-    { sub: T('可用 = 在库 − 待处理 − 已装箱。装箱会冻结库存，装箱的货不再可用。', 'Available = on hand − pending − boxed. Boxing freezes stock, so boxed units are no longer available.'), actHint });
+    { mount: mountLineEditors, sub: T('可用 = 在库 − 待处理 − 已装箱。装箱会冻结库存，装箱的货不再可用。', 'Available = on hand − pending − boxed. Boxing freezes stock, so boxed units are no longer available.'), actHint });
 }

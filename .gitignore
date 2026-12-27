@@ -3,6 +3,7 @@ node_modules/
 .file/
 .data/
 .data-*/
+/.date-test/
 .env
 .env.*
 !.env.example

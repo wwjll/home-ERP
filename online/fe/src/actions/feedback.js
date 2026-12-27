@@ -26,5 +26,17 @@ export function feedback(ctx) {
     menu.hidden = !show;
     root.querySelector('[data-action=me-menu]').setAttribute('aria-expanded', String(show));
   }
-  return { updateCodeButton, toast, toggleMenu };
+  function toggleDrawer(open) {
+    const desk = root.querySelector('.desk');
+    if (!desk) return;
+    const shown = desk.classList.contains('side-open');
+    const show = open ?? !shown;
+    if (shown === show) return;
+    desk.classList.toggle('side-open', show);
+    const trigger = desk.querySelector('.m-menu');
+    trigger.setAttribute('aria-expanded', String(show));
+    if (show) desk.querySelector('.nav[aria-current=page], .me.on')?.focus();
+    else if (desk.querySelector('.side :focus, .side-scrim:focus')) trigger.focus();
+  }
+  return { updateCodeButton, toast, toggleMenu, toggleDrawer };
 }

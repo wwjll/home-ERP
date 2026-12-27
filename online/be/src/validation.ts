@@ -13,9 +13,7 @@ export const usernameInput = relaxedPasswords
 export const passwordInput = z.string().min(passwordMin).max(128);
 export const importInput = z.union([z.iso.date(), z.iso.datetime({ offset: true })]).optional()
   .transform((value) => value === undefined ? undefined : Date.parse(value.length === 10 ? value + 'T12:00:00Z' : value));
-export const currencyInput = z.enum(['CAD', 'USD', 'CNY', 'USDT']);
-export const recordKind = z.enum(['outboundOrder', 'task', 'request']);
-export const referenceInput = z.url({ protocol: /^https?$/ }).max(2048).optional();
+export const recordKind = z.literal('outboundOrder');
 
 export async function body<Input extends z.ZodType>(context: Context, schema: Input): Promise<z.output<Input>> {
   if (!context.req.header('content-type')?.toLowerCase().startsWith('application/json')) fail(415, 'Expected JSON');

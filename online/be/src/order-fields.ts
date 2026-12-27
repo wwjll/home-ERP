@@ -26,7 +26,6 @@ export function createOrderFields(db: Database, write: Write) {
     const actor = context.get('actor');
     const rec = context.req.query('rec');
     const order = rec ? await getRecord(db, actor, rec) : undefined;
-    if (order && order.kind !== 'outboundOrder') fail(404, 'Order not found');
     const warehouseIds = order ? [order.warehouseId] : actor.warehouseIds;
     const scope = !isAdmin(actor) || order
       ? or(isNull(orderFields.warehouseId), inArray(orderFields.warehouseId, warehouseIds))
@@ -40,7 +39,7 @@ export function createOrderFields(db: Database, write: Write) {
     }).from(orderFieldValues).innerJoin(orderFields, eq(orderFields.id, orderFieldValues.fieldId))
       .innerJoin(records, eq(records.id, orderFieldValues.recordId))
       .where(and(
-        scope, visibility,
+        eq(records.kind, 'outboundOrder'), scope, visibility,
         rec ? eq(records.id, rec) : undefined,
         isAdmin(actor) ? undefined : inArray(records.warehouseId, actor.warehouseIds),
       ));
@@ -96,7 +95,6 @@ export function createOrderFields(db: Database, write: Write) {
     const { fieldId, value } = await body(context, valueInput);
     await write(async () => {
       const order = await getRecord(db, actor, context.req.param('id'));
-      if (order.kind !== 'outboundOrder') fail(404, 'Order not found');
       // CF-12: custom values are edited by admins in their own name; partners read them (2026-12-22).
       if (!isAdmin(actor)) fail(403, 'Only administrators can edit custom values');
       const field = await db.select().from(orderFields).where(eq(orderFields.id, fieldId)).get();
@@ -125,7 +123,6 @@ export function createOrderFields(db: Database, write: Write) {
     const { batchId, value } = await body(context, inboundInput);
     await write(async () => {
       const order = await getRecord(db, actor, context.req.param('id'));
-      if (order.kind !== 'outboundOrder') fail(404, 'Order not found');
       const details = order.details;
       const batch = 'batches' in details ? details.batches.find((entry) => entry.id === batchId) : undefined;
       if (!batch) fail(404, 'Shipment batch not found');

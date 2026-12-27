@@ -2,6 +2,8 @@
 
 - Status: **Accepted**
 - Date: 2026-12-11
+- Updated: 2026-12-25. A partial settlement of shipped stock retains both
+  fragments in the box (FIN-03, ADR-0016).
 - Updated: 2026-12-23. OUT-10 now converts each completed standalone order
   to a plan with a single completed batch. This replaces the standalone
   edit route and its separate stock reconciliation rules.
@@ -46,7 +48,7 @@ from different receipts with different settled and multiple-returns values.
   Retain each record ID and its timestamps, move the inbound number to the
   batch, and use only explicit shipping dates. Allocate the order's own
   shipped units in box order by product, oldest stock first. Split only at
-  box boundaries. Preserve receipt, settlement, dates, notes and task links.
+  box boundaries. Preserve receipt, settlement, dates and notes.
   Abort on a mismatch. A converted order no longer matches the upgrade.
 
 ## Consequences

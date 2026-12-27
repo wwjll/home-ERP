@@ -1,6 +1,7 @@
 import { setBoxView } from '../modules/outbound/box-cards.js';
+import { toggleShipDay } from '../modules/outbound/history';
 import { toggleBoxSelection, toggleBoxCard, clickBoxCard, drawBoxArt } from './boxEvents.js';
-import { toggleLines, updateReceiptSummary, filterTaskStock, unitRows } from './fields.js';
+import { toggleLines, updateReceiptSummary } from './fields.js';
 import { previewLabel } from './dialogs.js';
 
 export function clickHandler(ctx, buttons, calendar) {
@@ -22,7 +23,7 @@ export function clickHandler(ctx, buttons, calendar) {
       clickBoxCard(boxCard);
       return;
     }
-    if (event.target.closest('.side a')) root.querySelector('.desk')?.classList.remove('side-open');
+    if (event.target.closest('.side a:not([aria-expanded]), .subnav button')) ctx.toggleDrawer(false);
     if (!event.target.closest('.me-menu, [data-action=me-menu]') || event.target.closest('.me-menu a')) toggleMenu(false);
     if (!event.target.closest('.act-float')) root.querySelector('details.act-float')?.removeAttribute('open');
     if (!event.target.closest('.act-pop') || event.target.closest('[data-action=act-pop-close]')) root.querySelector('.act-pop')?.remove();
@@ -42,6 +43,10 @@ export function clickHandler(ctx, buttons, calendar) {
     const button = event.target.closest('button[data-action]');
     if (!button || ctx.busy) return;
     const action = button.dataset.action;
+    if (action === 'toggle-ship-day') {
+      toggleShipDay(button);
+      return;
+    }
     if (action === 'toggle-box-selection') {
       toggleBoxSelection(button);
       return;
@@ -56,7 +61,7 @@ export function clickHandler(ctx, buttons, calendar) {
       await render();
       return;
     }
-    if (action === 'preview-label') {
+    if (action === 'preview-label' || action === 'preview-proof') {
       previewLabel(button);
       return;
     }
@@ -101,22 +106,12 @@ export function clickHandler(ctx, buttons, calendar) {
       root.querySelector(`dialog[data-dialog="${CSS.escape(button.dataset.dialog)}"]`)?.showModal();
       return;
     }
-    if (action === 'line-mode') {
-      const element = button.closest('form');
-      const mode = button.dataset.mode;
-      element.querySelector('[name=mode]').value = mode;
-      for (const tab of button.parentElement.children) tab.classList.toggle('on', tab === button);
-      for (const panel of element.querySelectorAll('[data-mode-panel]')) panel.hidden = panel.dataset.modePanel !== mode;
-      const list = element.querySelector('[data-units]');
-      if (mode === 'units' && !list.children.length) list.innerHTML = unitRows(list.dataset);
-      return;
-    }
     if (action === 'close-dialog') {
       button.closest('dialog')?.close();
       return;
     }
     if (action === 'menu') {
-      root.querySelector('.desk')?.classList.toggle('side-open');
+      ctx.toggleDrawer();
       return;
     }
     if (action === 'add-line') {
@@ -165,16 +160,6 @@ export function clickHandler(ctx, buttons, calendar) {
       const line = button.closest('.order-line');
       if (line.parentElement.children.length > 1) line.remove();
       drawBoxArt(boxCard);
-      return;
-    }
-    if (action === 'add-task-stock') {
-      const element = button.closest('form');
-      element.querySelector('[data-task-stock]').append(element.querySelector('template[data-stock-template]').content.cloneNode(true));
-      filterTaskStock(element);
-      return;
-    }
-    if (action === 'remove-stock-row') {
-      button.closest('.order-line').remove();
       return;
     }
     const handler = buttons[action];

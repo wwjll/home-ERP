@@ -1,12 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { mkdir, readdir, rename, stat, unlink } from 'node:fs/promises';
+import { mkdir, open, readdir, rename, stat, unlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
-import { pathToFileURL } from 'node:url';
-import { createClient } from '@libsql/client';
 import type { Client } from '@libsql/client';
-import { and, max, ne, notInArray } from 'drizzle-orm';
+import { and, eq, max, ne, notInArray, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { ApiEnv } from './auth.ts';
@@ -15,7 +12,8 @@ import type { Actor, Database, Write } from './database.ts';
 import { fail } from './errors.ts';
 import type { FileCap } from './files.ts';
 import { requireAdmin } from './operations/shared.ts';
-import { audit } from './schema.ts';
+import { requireCapability } from './permissions.ts';
+import { audit, settings } from './schema.ts';
 import { capBytes, readStorageSettings, saveStorageSettings, storageInput } from './storage-settings.ts';
 import { body } from './validation.ts';
 
@@ -88,52 +86,6 @@ export function scheduledAt(now: number, every: 1 | 7) {
   return at.getTime();
 }
 
-type Row = Record<string, unknown>;
-const jsonColumns: Record<string, string[]> = { records: ['details'], stock_processing: ['steps'] };
-const accountColumns = ['id', 'username', 'alias', 'role', 'active', 'language', 'theme', 'email'];
-
-// BKP-05: a partner's own rows from one snapshot, following the same visibility as the API (FILE-03, visibleRecord); no audit entries (AUD-03).
-async function partnerExport(path: string, userId: string) {
-  const client = createClient({ url: pathToFileURL(path).href });
-  try {
-    const names = new Set((await client.execute(`select name from sqlite_master where type = 'table'`)).rows.map((row) => String(row.name)));
-    const read = async (name: string): Promise<Row[]> => {
-      if (!names.has(name)) return [];
-      const { columns, rows } = await client.execute(`select * from "${name}" order by rowid`);
-      return rows.map((row) => Object.fromEntries(columns.map((column, at) => {
-        const value = row[at];
-        return [column, jsonColumns[name]?.includes(column) && typeof value === 'string' ? JSON.parse(value) : value];
-      })));
-    };
-    const all = Object.fromEntries(await Promise.all(['users', 'warehouses', 'products', 'receipts', 'receipt_items', 'stock_processing', 'stock_lines',
-      'records', 'order_fields', 'order_field_values', 'files'].map(async (name) => [name, await read(name)] as const)));
-    const homes = all.warehouses.filter((row) => row.partner_id === userId);
-    const homeIds = new Set(homes.map((row) => row.id));
-    const atHome = (row: Row) => homeIds.has(row.warehouse_id);
-    const receipts = all.receipts.filter(atHome);
-    const receiptIds = new Set(receipts.map((row) => row.id));
-    const records = all.records.filter((row) => row.kind === 'outboundOrder' ? atHome(row) : row.owner_id === userId);
-    const recordIds = new Set(records.map((row) => row.id));
-    const fields = all.order_fields.filter((row) => row.visibility !== 'admin' && (row.warehouse_id == null || atHome(row)));
-    const fieldIds = new Set(fields.map((row) => row.id));
-    return {
-      users: all.users.filter((row) => row.id === userId).map((row) => Object.fromEntries(accountColumns.filter((key) => key in row).map((key) => [key, row[key]]))),
-      warehouses: homes,
-      products: all.products,
-      receipts,
-      receipt_items: all.receipt_items.filter((row) => receiptIds.has(row.receipt_id)),
-      stock_processing: all.stock_processing.filter(atHome),
-      stock_lines: all.stock_lines.filter(atHome),
-      records,
-      order_fields: fields,
-      order_field_values: all.order_field_values.filter((row) => recordIds.has(row.record_id) && fieldIds.has(row.field_id)),
-      files: all.files.filter((row) => recordIds.has(row.rec)).map(({ storage_key: _key, ...row }) => row),
-    };
-  } finally {
-    client.close();
-  }
-}
-
 const tenMinutes = 10 * 60 * 1000;
 const quietActions = ['actAs', 'stopActing'];
 const settingsInput = storageInput.extend({ confirm: z.boolean().optional() });
@@ -141,20 +93,13 @@ const settingsInput = storageInput.extend({ confirm: z.boolean().optional() });
 export function createBackups(db: Database, write: Write, fileCap: FileCap, store?: BackupStore) {
   const app = new Hono<ApiEnv>();
   const backups = () => store ? store.list() : Promise.resolve([]);
-  // BKP-04: the newest audited change; acting as a partner and backup actions do not count.
-  async function lastChange() {
-    const row = await db.select({ time: max(audit.time) }).from(audit)
-      .where(and(ne(audit.entity, 'backup'), notInArray(audit.action, quietActions))).get();
-    return row?.time ?? 0;
-  }
-  function take(actor: Actor | null) {
+  // The write queue serializes manual backups, scheduled checks and removals.
+  async function take(actor: Actor | null) {
     if (!store) fail(503, 'Backups are not set up for this data directory');
-    return write(async () => {
-      const backup = await store.take();
-      if (actor) await auditChange(db, actor, 'backup', backup.name, 'create', { size: backup.size });
-      await pruneBackups(db, store, (await readStorageSettings(db)).backupCapMb);
-      return backup;
-    });
+    const backup = await store.take();
+    if (actor) await auditChange(db, actor, 'backup', backup.name, 'create', { size: backup.size });
+    await pruneBackups(db, store, (await readStorageSettings(db)).backupCapMb);
+    return backup;
   }
   let running = false;
   // Called every minute by the server; returns the backup it took, if any.
@@ -162,12 +107,19 @@ export function createBackups(db: Database, write: Write, fileCap: FileCap, stor
     if (!store || running) return null;
     running = true;
     try {
-      const { backupEvery } = await readStorageSettings(db);
-      const last = (await store.list())[0]?.time ?? 0;
-      const changed = await lastChange();
-      if (changed <= last) return null;
-      if (backupEvery === 0 ? now - changed < tenMinutes : last >= scheduledAt(now, backupEvery)) return null;
-      return await take(null);
+      return await write(async () => {
+        const { backupEvery } = await readStorageSettings(db);
+        const latest = (await store.list())[0]?.time ?? 0;
+        // Log entries can be deleted. Keep the last removed snapshot's time independently.
+        const removed = await db.select().from(settings).where(eq(settings.key, 'lastRemovedBackupAt')).get();
+        const last = Math.max(latest, removed?.value ?? 0);
+        const row = await db.select({ time: max(audit.time) }).from(audit)
+          .where(and(ne(audit.entity, 'backup'), notInArray(audit.action, quietActions))).get();
+        const changed = row?.time ?? 0;
+        if (changed <= last) return null;
+        if (backupEvery === 0 ? now - changed < tenMinutes : last >= scheduledAt(now, backupEvery)) return null;
+        return take(null);
+      });
     } finally {
       running = false;
     }
@@ -186,6 +138,7 @@ export function createBackups(db: Database, write: Write, fileCap: FileCap, stor
     const result = await write(async () => {
       const files = await fileCap.preview(input.fileCapMb);
       const doomed = overflow(await backups(), capBytes(input.backupCapMb));
+      if (doomed.length) requireCapability(actor, 'backups.manage');
       const preview = { files, backups: { count: doomed.length, bytes: doomed.reduce((sum, row) => sum + row.size, 0) } };
       if ((files.count || doomed.length) && !confirm) return { saved: false, confirm: preview };
       const before = await readStorageSettings(db);
@@ -201,28 +154,42 @@ export function createBackups(db: Database, write: Write, fileCap: FileCap, stor
     return context.json((await backups()).map(({ name, time, size }) => admin ? { name, time, size } : { name, time }));
   });
   app.post('/backups', async (context) => {
-    requireAdmin(context.get('actor'));
-    return context.json(await take(context.get('actor')), 201);
+    const actor = context.get('actor');
+    requireAdmin(actor);
+    return context.json(await write(() => take(actor)), 201);
   });
-  // BKP-05: admins get the snapshot itself; a partner, or an admin acting as one, gets their own rows as JSON.
+  app.delete('/backups/:name', async (context) => {
+    const actor = context.get('actor');
+    requireCapability(actor, 'backups.manage');
+    const name = context.req.param('name');
+    await write(async () => {
+      // Use only the canonical name from this data set, never a request path.
+      const backup = (await backups()).find((row) => row.name === name);
+      if (!store || !backup) fail(404, 'Backup not found');
+      await store.remove(backup.name);
+      await db.batch([
+        db.insert(settings).values({ key: 'lastRemovedBackupAt', value: backup.time }).onConflictDoUpdate({
+          target: settings.key, set: { value: sql`max(${settings.value}, ${backup.time})` },
+        }),
+        auditChange(db, actor, 'backup', backup.name, 'delete', { size: backup.size, takenAt: backup.time, reason: 'manual' }),
+      ]);
+    });
+    return context.json({ ok: true });
+  });
   app.get('/backups/:name', async (context) => {
     const actor = context.get('actor');
-    const backup = (await backups()).find((row) => row.name === context.req.param('name'));
-    if (!store || !backup) fail(404, 'Backup not found');
-    const admin = isAdmin(actor);
-    await write(async () => { await auditChange(db, actor, 'backup', backup.name, 'download', { full: admin }); });
-    const headers = (name: string, type: string) => ({
-      'Cache-Control': 'private, no-store', 'Content-Type': type, 'X-Content-Type-Options': 'nosniff',
-      'Content-Disposition': `attachment; filename="${name}"`,
+    requireCapability(actor, 'backups.manage');
+    // Open the file before a concurrent deletion can remove it. Stream outside the queue.
+    const { backup, file } = await write(async () => {
+      const backup = (await backups()).find((row) => row.name === context.req.param('name'));
+      if (!store || !backup) fail(404, 'Backup not found');
+      await auditChange(db, actor, 'backup', backup.name, 'download', { full: true });
+      return { backup, file: await open(store.path(backup.name), 'r') };
     });
-    if (admin) {
-      return new Response(Readable.toWeb(createReadStream(store.path(backup.name))) as ReadableStream<Uint8Array>,
-        { headers: headers(backup.name, 'application/vnd.sqlite3') });
-    }
-    const tables = await partnerExport(store.path(backup.name), actor.id);
-    const name = `home-erp-${actor.username.replace(/[^\w.-]/g, '_')}-${new Date(backup.time).toISOString().replaceAll(':', '-')}.json`;
-    const payload = { backup: backup.name, takenAt: backup.time, user: { id: actor.id, username: actor.username }, tables };
-    return new Response(JSON.stringify(payload, null, 2) + '\n', { headers: headers(name, 'application/json; charset=utf-8') });
+    return new Response(Readable.toWeb(file.createReadStream()) as ReadableStream<Uint8Array>, { headers: {
+      'Cache-Control': 'private, no-store', 'Content-Type': 'application/vnd.sqlite3', 'X-Content-Type-Options': 'nosniff',
+      'Content-Disposition': `attachment; filename="${backup.name}"`,
+    } });
   });
   return { app, tick };
 }

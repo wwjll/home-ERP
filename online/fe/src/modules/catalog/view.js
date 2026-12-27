@@ -1,6 +1,7 @@
 import { api } from '../../data/api-client';
+import { mountProductForms, productFields } from './form';
 import { T } from '../../i18n/preferences';
-import { admin, categoryChoices, categoryKey, categoryName, choose, date, editButton, editDialog, esc, field, filterValues, fold, form, inline, page, pageName, send, stack, table, tag } from '../../shared/fields.js';
+import { admin, categoryChoices, categoryKey, categoryName, choose, date, editButton, editDialog, esc, filterValues, fold, form, page, pageName, send, stack, table, tag } from '../../shared/fields.js';
 
 export async function catalog(actor, raw = '') {
   const products = await api('/products');
@@ -11,9 +12,6 @@ export async function catalog(actor, raw = '') {
   const rows = products.filter((row) => !category || categoryKey(row) === category);
   const filters = `<div class="page-filters" data-page-filters="catalog">
     ${choose(T('分类', 'Category'), 'category', [['', T('全部分类', 'All categories')], ...categories], category, false)}</div>`;
-  const productFields = (row = {}) => inline(field(T('编码', 'Code'), 'code', 'required maxlength="48" autocapitalize="characters" spellcheck="false"', row.code) +
-    field(T('中文分类（可选）', 'Category in Chinese (optional)'), 'categoryZh', 'maxlength="60"', row.categoryZh ?? '') +
-    field(T('英文分类（可选）', 'Category in English (optional)'), 'category', 'maxlength="60"', row.category ?? ''));
   // CAT-01: partners add and edit products; admins act as a partner first (2026-12-21).
   const edit = !admin(actor);
   const create = edit ? fold(T('添加产品', 'Add product'), form('product', productFields() + send(T('保存产品', 'Save product')))) : '';
@@ -25,5 +23,5 @@ export async function catalog(actor, raw = '') {
   });
   return page(pageName('catalog'), stack(create + filters + table([T('编码', 'Code'), T('分类', 'Category'), T('创建时间', 'Created'), ...(edit ? [''] : [])],
     cells, T('还没有产品。', 'No products yet.'))),
-    { sub: T('一个编码代表一种货（通常是型号，如 F5A+），库存按编码计数。', 'One code is one kind of goods (usually the model, e.g. F5A+); stock is counted per code.') });
+    { mount: mountProductForms, sub: T('一个编码代表一种货（通常是型号，如 F5A+），库存按编码计数。', 'One code is one kind of goods (usually the model, e.g. F5A+); stock is counted per code.') });
 }

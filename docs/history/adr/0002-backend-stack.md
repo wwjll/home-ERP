@@ -16,8 +16,8 @@
 - D1 has no interactive transactions. `batch()` runs a list of prepared
   statements as one SQL transaction: if one statement fails, the whole batch
   is rolled back.
-- Several operations change many rows and must be atomic: completing an
-  outbound order (R34), settling a task with its linked items (R33), and
+- Several operations change many rows and must be atomic: completing a
+  shipment batch (OUT-08), updating its stock lines and
   writing audit entries with every change (AUD-01).
 - The web UI and MCP tools share the same business logic (AI-02).
 

@@ -5,7 +5,10 @@ import { choose, esc, page, pageName, stack } from '../../shared/fields.js';
 
 const databaseTableNames = {
   audit: '审计日志', files: '文件', order_fields: '工单自定义列', order_field_values: '工单自定义值', products: '产品', receipts: '收货记录',
-  records: '工单、任务和申请', sessions: '登录会话', settings: '设置', stock_lines: '库存明细', stock_processing: '库存处理',
+  partner_accounts: '合作伙伴资金账户', payments: '付款', cash_entries: '资金流水',
+  settlement_sheets: '结算单', settlement_items: '结算明细', settlement_supplements: '补充单', supplement_movements: '补充单流水',
+  records: '工单', sessions: '登录会话', settings: '设置', stock_lines: '库存明细',
+  stock_disposed: '报废明细', stock_shipped: '已送仓明细', stock_processing: '库存处理',
   users: '账户', warehouses: '仓库',
 };
 let databaseGrid;

@@ -1,0 +1,35 @@
+.fin-accounts { margin-bottom: 14px; overflow: hidden; }
+.fin-account {
+  display: grid;
+  grid-template-columns: minmax(0,1.4fr) repeat(4, minmax(0,1fr));
+  align-items: center;
+  gap: 12px;
+  padding: 13px 16px;
+  color: var(--text);
+  font-size: var(--fs-13);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.fin-account > :first-child { text-align: left; }
+.fin-account small { display: block; color: var(--fin-label); font-size: var(--fs-12); }
+.fin-account + .fin-account { border-top: 1px solid var(--fin-line); }
+.fin-account-head { padding-block: 9px; background: var(--fin-field); color: var(--fin-label); font-size: var(--fs-12); }
+.fin-account strong { font-weight: var(--w-medium); color: var(--accent-text); }
+.fin-account span small { display: none; }
+a.fin-account:hover, .fin-choice:hover { background-color: var(--surface-2); }
+.fin-choice { display: flex; align-items: center; gap: 12px; padding: 12px 14px; overflow-wrap: anywhere; color: var(--text); }
+.fin-choice + .fin-choice { border-top: 1px solid var(--fin-line); }
+.fin-choice .grow { min-width: 0; }
+.fin-choice > :last-child { color: var(--accent-text); font-size: var(--fs-13); }
+.fin-choose { display: grid; gap: 16px; }
+.fin-choose .btn { justify-self: end; }
+@container (max-width: 700px) {
+  .fin-account { grid-template-columns: repeat(2,minmax(0,1fr)); text-align: left; }
+  .fin-account-head { display: none; }
+  .fin-account > :first-child { grid-column: 1/-1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .fin-account span small { display: block; margin-bottom: 3px; }
+}
+.fin-scope .toolbar, .fin-scope [data-page-filters] { min-width: 0; max-width: 100%; }
+.fin-scope .toolbar { gap: 12px; }
+.fin-scope .toolbar select { width: auto; max-width: min(100%, 320px); }
+.fin-account span .opening-default { display: block; margin: 3px 0 0; }

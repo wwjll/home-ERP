@@ -6,16 +6,19 @@ import type { Submit } from '../shared/Markup'
 import { esc } from '../shared/fields.js'
 import { applyPreferences, T, preferences } from '../i18n/preferences'
 import { loadScreen, disposePage } from './pages'
+import { sectionRoute } from './navigation'
 import { linkGone } from '../actions/inputs.js'
 import { accountsForms } from '../actions/accounts.js'
+import { openAccount, registerPayment } from '../modules/transactions/actions'
+import { saveSettlement } from '../modules/settlements/actions'
+import { saveProduct } from '../modules/catalog/form'
 import { inventoryForms } from '../actions/inventory.js'
-import { filesForms } from '../actions/files.js'
 import { recordForms } from '../actions/records.js'
 import { createButtons } from '../actions/buttons.js'
 import { inlineActions } from '../actions/inline.js'
 import { createCalendar } from '../actions/calendar.js'
 import { clickHandler } from '../actions/click.js'
-import { bindEvents } from '../actions/events.js'
+import { bindEvents, confirmFinanceChange } from '../actions/events.js'
 import { feedback } from '../actions/feedback.js'
 
 type PublicPage = { html: string }
@@ -31,12 +34,31 @@ export function createWorkspace(root: HTMLElement, display: (page: Page) => void
   const lifetime = new AbortController()
   const { signal } = lifetime
   let revision = 0
+  let menuRoute: ReturnType<typeof sectionRoute> | undefined
   const signInState = { mode: 'password', identifier: '', notice: '', cooldownUntil: 0 }
   const state: Session = { busy: false, signInState }
   const codeWait = () => Math.max(0, Math.ceil((signInState.cooldownUntil - Date.now()) / 1000))
-  const ctx = Object.assign(state, { root, render, signIn, signInState, showLogin, codeWait, signedOut })
+  const ctx = Object.assign(state, { root, render, approveNavigation, signIn, signInState, showLogin, codeWait, signedOut })
   const tools = feedback(ctx)
   Object.assign(ctx, tools)
+
+  // Check link and filter changes before the browser adds a history entry.
+  // Back, Forward and manually edited hashes still need the hashchange guard.
+  let approvedHash: string | undefined
+  function sameScope(route: ReturnType<typeof sectionRoute>) {
+    return menuRoute && route.base === menuRoute.base && route.opening === menuRoute.opening
+  }
+  function canLeave(hash: string) {
+    if (!menuRoute?.base.startsWith('#settlements')) return true
+    const finance = root.querySelector('.finance')
+    return !finance || confirmFinanceChange(finance, { keepTrial: sameScope(sectionRoute(hash)) })
+  }
+  function approveNavigation(hash: string) {
+    if (hash === location.hash || !menuRoute?.base.startsWith('#settlements')) return true
+    if (!canLeave(hash)) return false
+    approvedHash = hash
+    return true
+  }
 
   function paint(page: Page) {
     if (signal.aborted) return
@@ -44,7 +66,10 @@ export function createWorkspace(root: HTMLElement, display: (page: Page) => void
     state.picker = undefined
     clearTimeout(state.toastTimer)
     root.querySelector(':scope > .toast-host')?.remove()
+    menuRoute = 'view' in page && page.view.menu ? sectionRoute(location.hash) : undefined
+    const keepDrawer = menuRoute && root.querySelector('.desk.side-open')
     display(page)
+    if (keepDrawer) tools.toggleDrawer(true)
     for (const bar of root.querySelectorAll<HTMLElement>('[data-bar]')) bar.style.width = bar.dataset.bar + '%'
     const toast = root.querySelector('.toast-host')
     if (toast) state.toastTimer = window.setTimeout(() => toast.remove(), 3600)
@@ -75,6 +100,7 @@ export function createWorkspace(root: HTMLElement, display: (page: Page) => void
   }
 
   async function render() {
+    menuRoute = undefined
     const rev = ++revision
     const { actor, flash } = state
     if (location.hash.startsWith('#confirm-email/')) {
@@ -93,6 +119,11 @@ export function createWorkspace(root: HTMLElement, display: (page: Page) => void
     if (location.hash === '#account') return location.replace('#settings/account')
     if (location.hash === '#acting') return location.replace('#people/acting')
     const [selected, id, batch] = location.hash.slice(1).split('/')
+    if (selected === 'transactions') {
+      const params = new URLSearchParams(id)
+      params.set('section', 'history')
+      return location.replace('#settlements/' + params)
+    }
     const active = selected === 'outbound' ? 'orders' : selected === 'dbview' ? 'database' : selected || 'overview'
     try {
       const page: Screen = await loadScreen(actor, active, id, batch)
@@ -109,12 +140,15 @@ export function createWorkspace(root: HTMLElement, display: (page: Page) => void
   }
 
   const forms: Record<string, Handler> = {
-    ...recordForms(ctx), ...accountsForms(ctx), ...filesForms(ctx), ...inventoryForms(ctx),
+    'open-account': openAccount, payment: registerPayment,
+    settlement: saveSettlement, product: saveProduct, 'edit-product': saveProduct,
+    ...recordForms(ctx), ...accountsForms(ctx), ...inventoryForms(ctx),
   }
   const submit: Submit = async ({ element, data, submitter }) => {
     const name = element.dataset.form ?? ''
     const handler = forms[name]
     if (!handler || state.busy) return
+    if (name === 'payment' && !confirmFinanceChange(element.closest('.finance'), { keepPayment: true })) return
     state.busy = true
     const box = element.querySelector<HTMLElement>('.form-error')
     const button = submitter instanceof HTMLButtonElement ? submitter : null
@@ -123,6 +157,9 @@ export function createWorkspace(root: HTMLElement, display: (page: Page) => void
     try {
       const message = await handler(element, data, submitter)
       if (message) state.flash = { text: message }
+      if (name === 'settlement' && message && element.isConnected) {
+        history.replaceState(null, '', sectionRoute(location.hash).href('history'))
+      }
       if (message !== null) await render()
     } catch (caught) {
       const error = caught as ApiError
@@ -145,8 +182,23 @@ export function createWorkspace(root: HTMLElement, display: (page: Page) => void
       if (error.status !== 401) state.flash = { text: error.message, error: true }
     }
     if (signal.aborted) return
-    window.addEventListener('hashchange', render, { signal })
-    await render()
+    function navigate(event?: HashChangeEvent) {
+      const route = sectionRoute(location.hash)
+      if (location.hash.startsWith('#settlements/') && route.section === 'products') {
+        return location.replace(location.hash.replace('#settlements/', '#statistics/'))
+      }
+      const approved = approvedHash === location.hash
+      approvedHash = undefined
+      if (event && !approved && !canLeave(location.hash)) {
+        history.replaceState(null, '', event.oldURL)
+        event.stopImmediatePropagation()
+        return
+      }
+      if (sameScope(route)) return
+      return render()
+    }
+    window.addEventListener('hashchange', navigate, { signal })
+    await navigate()
   }
   function stop() {
     lifetime.abort()
