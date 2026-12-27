@@ -64,7 +64,10 @@ Status: **local application baseline**. The API and browser app are npm workspac
 
 ## Rules for agents
 
-- All project documentation is written in English.
+- Use English for project documentation, identifiers, code comments, test
+  descriptions, commit subjects and bodies, pull requests and release notes.
+  Preserve localized UI strings (UI-04), user data and verbatim source material.
+  Conversations may use the user's preferred language.
 - Do not implement anything that is not covered by an approved spec.
 - When requirements change, update the docs first, then the code.
 - **Check every requirement change against what exists.** Before building a

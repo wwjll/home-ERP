@@ -49,6 +49,9 @@ attachment bytes.
 The deployed server will be this same process on the owner's machine, with
 attachments and snapshots on its disk (ADR-0001, ADR-0005).
 
+For a first transfer from WSL to a Mac, follow the
+[private data transfer instructions](docs/tech/backup.md#first-transfer-to-a-mac).
+
 ## Baseline Scope
 
 Outbound orders use item totals per product. Finance compares settlement
